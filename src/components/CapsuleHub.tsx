@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { CONFIG } from '../config';
+import React, { useMemo, useRef, useState } from 'react';
+import { useCapsuleConfig } from '../context/CapsuleConfigContext';
 import type { ChapterId, StarEntry } from '../types';
 import { computePolarFingerprint, getPlantStageFromProgress } from '../utils/skyMath';
 import { GrowingPlantSvg, OrigamiCraneSvg } from './OurSkyMotifs';
@@ -19,6 +19,7 @@ interface CapsuleHubProps {
   onSelectChapter: (chapter: ChapterId) => void;
   onReplaySky?: () => void;
   onForm2027?: () => void;
+  onOpenCuratorStudio?: () => void;
 }
 
 interface SpotlightState {
@@ -146,7 +147,22 @@ export const CapsuleHub: React.FC<CapsuleHubProps> = ({
   onSelectChapter,
   onReplaySky,
   onForm2027,
+  onOpenCuratorStudio,
 }) => {
+  const { config } = useCapsuleConfig();
+  const tapTimesRef = useRef<number[]>([]);
+
+  const handleFooterTap = () => {
+    if (!onOpenCuratorStudio) return;
+    const now = Date.now();
+    tapTimesRef.current = [...tapTimesRef.current.filter((t) => now - t < 2600), now];
+    if (tapTimesRef.current.length >= 5) {
+      tapTimesRef.current = [];
+      soundEngine.playChime();
+      onOpenCuratorStudio();
+    }
+  };
+
   const bucketPlantStage = getPlantStageFromProgress(bucketDone, bucketTotal);
   const bucketRatio = bucketTotal > 0 ? Math.min(1, Math.max(0, bucketDone / bucketTotal)) : 0;
   const arcRadius = 42;
@@ -480,9 +496,13 @@ export const CapsuleHub: React.FC<CapsuleHubProps> = ({
         </div>
       </div>
 
-      {/* Footer */}
-      <footer className="mt-12 text-center font-mono-meta text-[11px] tracking-[0.09em] text-[#f5f2fb]/32">
-        {CONFIG.couple.footerSignature}
+      {/* Footer (visually plain text; discreet 5-tap unlocks Curator Studio) */}
+      <footer
+        data-testid="hub-footer-signature"
+        onClick={handleFooterTap}
+        className="mt-12 text-center font-mono-meta text-[11px] tracking-[0.09em] text-[#f5f2fb]/32 select-none"
+      >
+        {config.couple.footerSignature}
       </footer>
     </main>
   );

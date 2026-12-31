@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CONFIG } from '../config';
+import { useCapsuleConfig } from '../context/CapsuleConfigContext';
 import type { OpeningStage } from '../types';
 import { computeCountdown, getMoonPhaseInfo } from '../utils/skyMath';
 import { soundEngine } from '../utils/soundEngine';
@@ -25,6 +25,7 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
   onEnterHub,
   onFirstUserGesture,
 }) => {
+  const { config } = useCapsuleConfig();
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [charge, setCharge] = useState(0);
   const [isHolding, setIsHolding] = useState(false);
@@ -36,21 +37,58 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
   const autoChargingRef = useRef(false);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const lastPulseRef = useRef(0);
+  const secretTapCountRef = useRef(0);
+  const secretTapTimerRef = useRef<number | null>(null);
 
   const moonInfo = useMemo(() => getMoonPhaseInfo(new Date(nowMs)), [Math.floor(nowMs / 60000)]);
 
-  // Live 1-second countdown ticker
+  const formattedUnlockTarget = useMemo(() => {
+    const parsed = new Date(config.unlockDate);
+    if (Number.isNaN(parsed.getTime())) return 'JAN 1, 2027 · 12:00 AM';
+    const datePart = parsed
+      .toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
+      .toUpperCase();
+    const timePart = parsed
+      .toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+      .toUpperCase();
+    return `${datePart} · ${timePart}`;
+  }, [config.unlockDate]);
+
+  // Live 1-second countdown ticker — unlocks automatically the exact second midnight arrives
   useEffect(() => {
     if (stage !== 'countdown') return;
     const id = window.setInterval(() => {
       const t = Date.now();
       setNowMs(t);
-      if (computeCountdown(CONFIG.unlockDate, t).isUnlocked) {
+      if (computeCountdown(config.unlockDate, t).isUnlocked) {
+        soundEngine.playFinaleChord();
+        onCelebrationWave?.(window.innerWidth / 2, window.innerHeight / 2);
         onAdvanceStage('portal');
       }
     }, 1000);
     return () => window.clearInterval(id);
-  }, [stage, onAdvanceStage]);
+  }, [stage, config.unlockDate, onAdvanceStage, onCelebrationWave]);
+
+  useEffect(() => {
+    return () => {
+      if (secretTapTimerRef.current) window.clearTimeout(secretTapTimerRef.current);
+    };
+  }, []);
+
+  const handleSecretEmblemTap = () => {
+    secretTapCountRef.current += 1;
+    if (secretTapTimerRef.current) window.clearTimeout(secretTapTimerRef.current);
+    if (secretTapCountRef.current >= 5) {
+      secretTapCountRef.current = 0;
+      onFirstUserGesture();
+      soundEngine.playChime();
+      onAdvanceStage('portal');
+      return;
+    }
+    secretTapTimerRef.current = window.setTimeout(() => {
+      secretTapCountRef.current = 0;
+    }, 2400);
+  };
 
   // Calm editorial sheet reveal when entering 'intro'
   useEffect(() => {
@@ -162,7 +200,7 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
     autoChargingRef.current = true;
   };
 
-  const countdown = computeCountdown(CONFIG.unlockDate, nowMs);
+  const countdown = computeCountdown(config.unlockDate, nowMs);
   const [hoursStr = '00', minutesStr = '00', secondsStr = '00'] =
     countdown.formattedHHMMSS.split(':');
 
@@ -183,20 +221,26 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
         className="relative z-10 flex min-h-[100svh] flex-col items-center justify-center px-5 py-16 text-center"
       >
         <div className="max-w-md w-full animate-stage-enter">
-          {/* Precision astrolabe reticle emblem */}
-          <div className="mx-auto mb-5 relative flex h-11 w-11 items-center justify-center" aria-hidden="true">
-            <svg viewBox="0 0 44 44" className="h-full w-full">
+          {/* Precision astrolabe reticle emblem (discreet 5-tap preview shortcut for Inno) */}
+          <div
+            data-testid="countdown-emblem"
+            onClick={handleSecretEmblemTap}
+            className="mx-auto mb-5 relative flex h-11 w-11 items-center justify-center select-none"
+          >
+            <svg viewBox="0 0 44 44" className="h-full w-full" aria-hidden="true">
               <circle cx="22" cy="22" r="19" fill="none" stroke="rgba(245,242,251,0.16)" strokeWidth="0.9" />
               <line x1="22" y1="0" x2="22" y2="5" stroke="#f0c169" strokeWidth="1" opacity="0.85" />
               <line x1="22" y1="39" x2="22" y2="44" stroke="#dd8291" strokeWidth="1" opacity="0.85" />
               <line x1="0" y1="22" x2="5" y2="22" stroke="rgba(245,242,251,0.28)" strokeWidth="0.9" />
               <line x1="39" y1="22" x2="44" y2="22" stroke="rgba(245,242,251,0.28)" strokeWidth="0.9" />
             </svg>
-            <span className="absolute text-sm text-[#f0c169]">&#10022;</span>
+            <span aria-hidden="true" className="absolute text-sm text-[#f0c169]">
+              &#10022;
+            </span>
           </div>
 
           <div className="font-mono-meta text-[11px] uppercase tracking-[0.26em] text-[#f5f2fb]/50">
-            our sky · midnight portal
+            our sky · sealed until midnight
           </div>
 
           <h1 className="mt-3.5 font-serif-display text-3xl sm:text-4xl font-medium leading-tight tracking-[-0.015em] text-[#f5f2fb]">
@@ -238,7 +282,7 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
             </div>
 
             <div className="mt-5 pt-4 border-t border-[#f5f2fb]/[0.07] flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 font-mono-meta text-[10px] uppercase tracking-[0.16em] text-[#f5f2fb]/45">
-              <span>JAN 1, 2027 · 00:00:00</span>
+              <span>{formattedUnlockTarget}</span>
               <span aria-hidden="true" className="text-[#f0c169]/55">
                 &middot;
               </span>
@@ -248,21 +292,15 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
             </div>
           </div>
 
-          <p className="mt-6 text-sm text-[#f5f2fb]/55 leading-relaxed max-w-[34ch] mx-auto">
-            An archive of 2026 and what waits on the other side of midnight.
+          <p className="mt-6 text-sm text-[#f5f2fb]/60 leading-relaxed max-w-[34ch] mx-auto">
+            An archive of 2026 and what waits on the other side of midnight. It opens automatically at 12:00&nbsp;AM.
           </p>
 
-          <button
-            type="button"
-            onClick={() => {
-              onFirstUserGesture();
-              soundEngine.playChime();
-              onAdvanceStage('portal');
-            }}
-            className="mt-7 min-h-[46px] rounded-full border border-[#f5f2fb]/18 bg-[#0e0a21]/75 px-7 py-2.5 font-mono-meta text-[11px] uppercase tracking-[0.16em] text-[#f5f2fb]/88 backdrop-blur-md transition-colors duration-200 hover:border-[#f0c169]/50 hover:text-[#f0c169] active:scale-[0.985] cursor-pointer"
-          >
-            Preview early &rarr;
-          </button>
+          <div className="mt-5 inline-flex items-center gap-2 font-mono-meta text-[10px] uppercase tracking-[0.22em] text-[#f0c169]/65">
+            <span aria-hidden="true">&#10022;</span>
+            <span>for {config.couple.nameB}</span>
+            <span aria-hidden="true">&#10022;</span>
+          </div>
         </div>
       </section>
     );
@@ -449,15 +487,15 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
           </div>
 
           <div className="font-mono-meta text-[10px] uppercase tracking-[0.26em] text-[#f0c169]/80">
-            {CONFIG.introNote.eyebrow}
+            {config.introNote.eyebrow}
           </div>
 
           <h1 className="mt-4 font-serif-display italic text-2xl sm:text-[1.9rem] font-medium leading-snug text-[#f5f2fb]">
-            {CONFIG.introNote.heading}
+            {config.introNote.heading}
           </h1>
 
           <div className="mt-6 space-y-4 text-sm sm:text-[15px] leading-[1.75] text-[#f5f2fb]/74">
-            {CONFIG.introNote.paragraphs.map((p, idx) => (
+            {config.introNote.paragraphs.map((p, idx) => (
               <p key={idx}>{p}</p>
             ))}
           </div>
@@ -471,7 +509,7 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
               }}
               className="w-full sm:w-auto min-h-[46px] rounded-full bg-[#f0c169] px-7 py-2.5 text-sm font-semibold text-[#05040d] shadow-[0_8px_24px_rgba(240,193,105,0.22)] transition-all duration-200 hover:brightness-105 active:scale-[0.985] cursor-pointer"
             >
-              {CONFIG.introNote.ctaLabel}
+              {config.introNote.ctaLabel}
             </button>
 
             <button

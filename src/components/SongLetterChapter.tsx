@@ -1,13 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CONFIG, nameFor } from '../config';
-import type { FirstStar2027, Identity } from '../types';
+import { useCapsuleConfig } from '../context/CapsuleConfigContext';
+import type { FirstStar2027, Identity, WishEntry } from '../types';
 import { OrigamiCraneSvg } from './OurSkyMotifs';
 import { soundEngine } from '../utils/soundEngine';
 
 interface SongLetterChapterProps {
   identity: Identity | null;
   firstStar2027: FirstStar2027 | null;
+  wishes: WishEntry[];
   onLightFirstStar: (who: Identity, note: string) => Promise<void>;
+  onAddWish: (text: string, who: Identity) => void;
+  onDeleteWish: (id: string) => void;
   onRequireIdentity: () => void;
   onLaunchSpark: (fromX: number, fromY: number, color: string) => void;
   onCelebrationWave?: (fromX: number, fromY: number, primaryColor: string) => void;
@@ -26,12 +29,18 @@ function formatTime(sec: number): string {
 export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
   identity,
   firstStar2027,
+  wishes,
   onLightFirstStar,
+  onAddWish,
+  onDeleteWish,
   onRequireIdentity,
   onLaunchSpark,
   onCelebrationWave,
   onBurst,
 }) => {
+  const { config, resolveMediaUrl, nameFor } = useCapsuleConfig();
+  const resolvedAudioSrc = resolveMediaUrl(config.music.mp3Path);
+
   // ---- Vinyl Turntable State ----
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -40,11 +49,23 @@ export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioAvailable, setAudioAvailable] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(CONFIG.music.fallbackDurationSec);
+  const [duration, setDuration] = useState(config.music.fallbackDurationSec);
   const [muted, setMuted] = useState(false);
   const [radialBars, setRadialBars] = useState<number[]>(() =>
     new Array(RADIAL_BAR_COUNT).fill(10)
   );
+
+  // Reload audio cleanly when user attaches or swaps a local MP3 in Curator Studio
+  useEffect(() => {
+    setAudioAvailable(true);
+    setCurrentTime(0);
+    setDuration(config.music.fallbackDurationSec);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.load();
+    }
+    setIsPlaying(false);
+  }, [resolvedAudioSrc, config.music.fallbackDurationSec]);
 
   // ---- Origami Letter + 3D Flap + Starlight Ink Decoder State ----
   const [openingFlap, setOpeningFlap] = useState(false);
@@ -57,10 +78,13 @@ export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
     active: false,
   });
 
-  // ---- First 2027 Star State ----
+  // ---- First 2027 Star + Shared Midnight Wishes State ----
   const [wishNote, setWishNote] = useState('');
   const [launching, setLaunching] = useState(false);
   const starBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [sharedWishDraft, setSharedWishDraft] = useState('');
+  const [sharedWishError, setSharedWishError] = useState('');
+  const wishSubmitBtnRef = useRef<HTMLButtonElement | null>(null);
 
   // Start / stop synthesized nocturnal vinyl when playing without an MP3
   useEffect(() => {
@@ -290,6 +314,28 @@ export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
     soundEngine.playFinaleChord();
   };
 
+  const handleSubmitSharedWish = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!identity) {
+      onRequireIdentity();
+      return;
+    }
+    const trimmed = sharedWishDraft.trim();
+    if (!trimmed) {
+      setSharedWishError('Write a wish or midnight note first.');
+      return;
+    }
+    setSharedWishError('');
+    const color = identity === 'B' ? '#dd8291' : '#f0c169';
+    const rect = wishSubmitBtnRef.current?.getBoundingClientRect();
+    if (rect) {
+      onLaunchSpark(rect.left + rect.width / 2, rect.top + rect.height / 2, color);
+    }
+    soundEngine.playChime();
+    onAddWish(trimmed, identity);
+    setSharedWishDraft('');
+  };
+
   return (
     <main
       data-testid="chapter-letter"
@@ -298,7 +344,7 @@ export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
       {/* Hidden local audio element */}
       <audio
         ref={audioRef}
-        src={CONFIG.music.mp3Path}
+        src={resolvedAudioSrc}
         preload="metadata"
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
@@ -396,10 +442,10 @@ export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
               {/* Center Label */}
               <div className="relative z-10 flex h-20 w-20 flex-col items-center justify-center rounded-full border border-[#f5f2fb]/25 bg-gradient-to-br from-[#2b2048] via-[#1b1433] to-[#120d24] px-2 text-center shadow-inner">
                 <span className="font-mono-meta text-[7px] uppercase tracking-[0.14em] text-[#f0c169]">
-                  {CONFIG.music.sideLabel}
+                  {config.music.sideLabel}
                 </span>
                 <span className="mt-0.5 w-full truncate font-serif-display italic text-[9px] text-[#f5f2fb]">
-                  {CONFIG.music.title}
+                  {config.music.title}
                 </span>
                 <span className="mt-1 h-2 w-2 rounded-full bg-[#05040d] border border-[#f5f2fb]/25" />
               </div>
@@ -439,12 +485,12 @@ export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
           {/* Track Metadata + Controls */}
           <div className="min-w-0 flex-1 w-full text-center sm:text-left">
             <div className="font-mono-meta text-[10px] uppercase tracking-[0.2em] text-[#f0c169]/85">
-              {CONFIG.music.sideLabel}
+              {config.music.sideLabel}
             </div>
             <h2 className="mt-1.5 font-serif-display italic text-2xl font-medium text-[#f5f2fb] truncate">
-              {CONFIG.music.title}
+              {config.music.title}
             </h2>
-            <div className="mt-0.5 text-sm text-[#f5f2fb]/60 truncate">{CONFIG.music.artist}</div>
+            <div className="mt-0.5 text-sm text-[#f5f2fb]/60 truncate">{config.music.artist}</div>
 
             {/* Scrubber */}
             <div className="mt-5">
@@ -487,7 +533,7 @@ export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
 
             {!audioAvailable && (
               <p className="mt-3 font-mono-meta text-[10px] tracking-wide text-[#f5f2fb]/45">
-                generative nocturnal vinyl · drop mp3 at {CONFIG.music.mp3Path}
+                generative nocturnal vinyl · drop mp3 at {config.music.mp3Path}
               </p>
             )}
           </div>
@@ -582,15 +628,15 @@ export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
             }`}
           >
             <div className="font-mono-meta text-[10px] uppercase tracking-[0.22em] text-[#f0c169]/80">
-              {CONFIG.letter.eyebrow}
+              {config.letter.eyebrow}
             </div>
 
             <h2 className="mt-4 font-serif-display italic text-2xl sm:text-3xl font-medium text-[#f5f2fb]">
-              {CONFIG.letter.salutation}
+              {config.letter.salutation}
             </h2>
 
             <div className="mt-6 space-y-5 font-serif-display text-base sm:text-[17px] leading-[1.82] text-[#f5f2fb]/86">
-              {CONFIG.letter.paragraphs.map((para, idx) => (
+              {config.letter.paragraphs.map((para, idx) => (
                 <p
                   key={idx}
                   className={idx === 0 && /^[A-Za-z]/.test(para.trim()) ? 'letter-dropcap' : undefined}
@@ -604,10 +650,10 @@ export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
               <div className="flex items-end justify-between gap-4">
                 <div>
                   <div className="font-serif-display italic text-base text-[#f5f2fb]/65">
-                    {CONFIG.letter.closing}
+                    {config.letter.closing}
                   </div>
                   <div className="mt-1 font-serif-display italic text-2xl font-medium text-[#f0c169]">
-                    {CONFIG.letter.signature}
+                    {config.letter.signature}
                   </div>
                 </div>
 
@@ -673,7 +719,7 @@ export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
                         <span className="mr-2 font-mono-meta text-[10px] not-italic uppercase tracking-[0.18em] text-[#dd8291]">
                           p.s.
                         </span>
-                        {CONFIG.letter.secretPS}
+                        {config.letter.secretPS}
                       </p>
                     </div>
                   )}
@@ -688,14 +734,14 @@ export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
                         <span className="mr-2 font-mono-meta text-[10px] not-italic uppercase tracking-[0.18em] text-[#f0c169]">
                           p.s.
                         </span>
-                        {CONFIG.letter.secretPS}
+                        {config.letter.secretPS}
                       </p>
                     </div>
                   )}
 
                   {/* Invisible spacer so height never collapses when switching states */}
                   <p aria-hidden="true" className="invisible mt-1 font-serif-display italic text-sm">
-                    p.s. {CONFIG.letter.secretPS}
+                    p.s. {config.letter.secretPS}
                   </p>
                 </div>
               </div>
@@ -782,6 +828,100 @@ export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
             </button>
           </div>
         )}
+      </section>
+
+      {/* SECTION 4: SHARED 2027 MIDNIGHT WISHES (LIVE FIREBASE SYNC) */}
+      <section
+        aria-labelledby="midnight-wishes-heading"
+        data-testid="midnight-wishes-section"
+        className="glass-card rounded-2xl p-6 sm:p-8"
+      >
+        <div className="text-center">
+          <div className="font-mono-meta text-[10px] uppercase tracking-[0.26em] text-[#dd8291]/85">
+            midnight wishes · synced live
+          </div>
+          <h2
+            id="midnight-wishes-heading"
+            className="mt-2 font-serif-display italic text-2xl sm:text-3xl font-medium text-[#f5f2fb]"
+          >
+            Leave a Wish for 2027
+          </h2>
+          <p className="mx-auto mt-2 max-w-md text-xs sm:text-sm leading-relaxed text-[#f5f2fb]/58">
+            Write your own wish, promise, or midnight reply to tuck into 2027 — it saves live for both of us.
+          </p>
+        </div>
+
+        {wishes.length > 0 && (
+          <div data-testid="midnight-wishes-list" className="mt-6 space-y-2.5">
+            {wishes.map((wish) => {
+              const isGold = wish.who === 'A';
+              const accent = isGold ? '#f0c169' : '#dd8291';
+              return (
+                <div
+                  key={wish.id}
+                  className="rounded-xl border border-[#f5f2fb]/10 bg-[#080614]/60 px-4 py-3.5 flex items-start justify-between gap-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 font-mono-meta text-[10px] uppercase tracking-[0.14em]">
+                      <span style={{ color: accent }}>&#10022; {nameFor(wish.who)}</span>
+                      <span className="text-[#f5f2fb]/35">
+                        {new Date(wish.createdAt).toLocaleDateString([], {
+                          month: 'short',
+                          day: 'numeric',
+                        })}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 font-serif-display italic text-sm sm:text-base text-[#f5f2fb]/90 leading-relaxed">
+                      &ldquo;{wish.text}&rdquo;
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Delete wish "${wish.text}"`}
+                    onClick={() => onDeleteWish(wish.id)}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#f5f2fb]/35 hover:bg-white/5 hover:text-[#dd8291] transition-colors cursor-pointer"
+                  >
+                    &times;
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmitSharedWish} className="mt-5 space-y-2.5">
+          {sharedWishError && (
+            <div className="text-center font-mono-meta text-[11px] text-[#dd8291]">
+              {sharedWishError}
+            </div>
+          )}
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <input
+              type="text"
+              value={sharedWishDraft}
+              onChange={(e) => {
+                setSharedWishDraft(e.target.value);
+                if (sharedWishError) setSharedWishError('');
+              }}
+              maxLength={180}
+              aria-label="Write your own 2027 wish"
+              placeholder={
+                identity
+                  ? `write a 2027 wish as ${nameFor(identity)}...`
+                  : 'write a wish or note for 2027...'
+              }
+              className="min-w-0 flex-1 min-h-[46px] rounded-xl border border-[#f5f2fb]/16 bg-[#070512]/70 px-4 py-2.5 text-sm text-[#f5f2fb] placeholder:text-[#f5f2fb]/34 focus:border-[#dd8291]/55 focus:outline-none"
+            />
+            <button
+              ref={wishSubmitBtnRef}
+              type="submit"
+              data-testid="add-midnight-wish-btn"
+              className="min-h-[46px] shrink-0 rounded-xl border border-[#dd8291]/45 bg-[#dd8291]/16 px-5 py-2.5 font-mono-meta text-[11px] uppercase tracking-[0.14em] text-[#dd8291] hover:border-[#dd8291]/75 hover:bg-[#dd8291]/24 transition-colors cursor-pointer"
+            >
+              &#10022; Seal wish
+            </button>
+          </div>
+        </form>
       </section>
     </main>
   );

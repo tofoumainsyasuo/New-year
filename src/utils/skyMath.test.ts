@@ -10,6 +10,7 @@ import {
   computeSpotlightMoments,
   computeStars,
   formatHourLabel,
+  generateChapterIntroTargets,
   generateConstellation2027,
   getMoonPhase,
   getMoonPhaseInfo,
@@ -156,6 +157,38 @@ test('generateConstellation2027 maps all stars into 3-tier star-atlas roles with
   for (const [a, b] of [...result.edges, ...result.trussEdges, ...result.haloEdges]) {
     assert.ok(a >= 0 && a < 332);
     assert.ok(b >= 0 && b < 332);
+  }
+  assert.equal(result.bounds.digitCenters.length, 4);
+  assert.deepEqual(
+    result.bounds.digitCenters.map((d) => d.digit),
+    ['2', '0', '2', '7']
+  );
+  assert.deepEqual(
+    result.bounds.digitCenters.map((d) => d.chapter),
+    ['wrapped', 'highlights', 'bucketlist', 'letter']
+  );
+});
+
+test('generateChapterIntroTargets sculpts bounded numeral & motif targets for every chapter', () => {
+  const chapters = ['wrapped', 'highlights', 'bucketlist', 'letter', 'hub'] as const;
+  for (const chapter of chapters) {
+    const res = generateChapterIntroTargets(chapter, 120, 1280, 720);
+    assert.equal(res.chapter, chapter);
+    assert.equal(res.points.length, 120);
+    const active = res.points.filter((p) => p.participates);
+    assert.ok(active.length >= 40, `Expected >=40 participating stars for ${chapter}`);
+    assert.ok(res.glyphEdges.length >= 6, `Expected glyphEdges for ${chapter}`);
+    assert.ok(res.motifEdges.length >= 3, `Expected motifEdges for ${chapter}`);
+    for (const pt of active) {
+      assert.ok(pt.glyphX >= 0 && pt.glyphX <= 1280);
+      assert.ok(pt.glyphY >= 0 && pt.glyphY <= 720);
+      assert.ok(pt.motifX >= 0 && pt.motifX <= 1280);
+      assert.ok(pt.motifY >= 0 && pt.motifY <= 720);
+    }
+    for (const [a, b] of [...res.glyphEdges, ...res.motifEdges]) {
+      assert.ok(a >= 0 && a < 120);
+      assert.ok(b >= 0 && b < 120);
+    }
   }
 });
 

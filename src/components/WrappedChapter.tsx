@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CONFIG, nameFor } from '../config';
-import type { ReasonEntry } from '../types';
+import { useCapsuleConfig } from '../context/CapsuleConfigContext';
+import type { CapsuleConfig, ReasonEntry } from '../types';
 import {
   computeHourlySplit,
   computePolarFingerprint,
@@ -70,7 +70,8 @@ function formatStarDateTime(ts: number): string {
 /** Renders a gallery-grade 1200x1600 lockscreen poster PNG of the couple's unique 2026 Polar Star Fingerprint */
 function downloadCelestialPoster(
   polarPoints: PolarFingerprintPoint[],
-  analytics: Wrapped2026Analytics
+  analytics: Wrapped2026Analytics,
+  couple: CapsuleConfig['couple']
 ) {
   const W = 1200;
   const H = 1600;
@@ -114,7 +115,7 @@ function downloadCelestialPoster(
 
   ctx.fillStyle = '#f5f2fb';
   ctx.font = 'italic 600 58px "Fraunces", Georgia, serif';
-  ctx.fillText(`${CONFIG.couple.nameA} & ${CONFIG.couple.nameB}`, W / 2, 206);
+  ctx.fillText(`${couple.nameA} & ${couple.nameB}`, W / 2, 206);
 
   // Polar Chart Geometry
   const cx = W / 2;
@@ -189,14 +190,14 @@ function downloadCelestialPoster(
   ctx.fillStyle = 'rgba(245,242,251,0.52)';
   ctx.font = '400 17px "JetBrains Mono", monospace';
   ctx.fillText(
-    `${CONFIG.couple.nameA.toUpperCase()} ${analytics.countA} (${analytics.pctA}%)   ·   ${CONFIG.couple.nameB.toUpperCase()} ${analytics.countB} (${analytics.pctB}%)   ·   ${moon.name.toUpperCase()}`,
+    `${couple.nameA.toUpperCase()} ${analytics.countA} (${analytics.pctA}%)   ·   ${couple.nameB.toUpperCase()} ${analytics.countB} (${analytics.pctB}%)   ·   ${moon.name.toUpperCase()}`,
     W / 2,
     1422
   );
 
   ctx.fillStyle = 'rgba(245,242,251,0.34)';
   ctx.font = '400 15px "JetBrains Mono", monospace';
-  ctx.fillText(CONFIG.couple.footerSignature.toUpperCase(), W / 2, 1495);
+  ctx.fillText(couple.footerSignature.toUpperCase(), W / 2, 1495);
 
   canvas.toBlob((blob) => {
     if (!blob) return;
@@ -217,6 +218,10 @@ const SoundtrackCover: React.FC<{ src: string; index: number; title: string }> =
   title,
 }) => {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (failed) {
     return (
@@ -246,6 +251,7 @@ export const WrappedChapter: React.FC<WrappedChapterProps> = ({
   onForm2027,
   onBurst,
 }) => {
+  const { config, resolveMediaUrl, nameFor } = useCapsuleConfig();
   const animatedTotal = useCountUp(analytics.totalStars, 950);
   const animatedA = useCountUp(analytics.countA, 950);
   const animatedB = useCountUp(analytics.countB, 950);
@@ -383,8 +389,8 @@ export const WrappedChapter: React.FC<WrappedChapterProps> = ({
               {(
                 [
                   { id: 'all', label: 'Both' },
-                  { id: 'A', label: CONFIG.couple.nameA },
-                  { id: 'B', label: CONFIG.couple.nameB },
+                  { id: 'A', label: config.couple.nameA },
+                  { id: 'B', label: config.couple.nameB },
                 ] as const
               ).map((tab) => {
                 const active = orbitFilter === tab.id;
@@ -526,13 +532,13 @@ export const WrappedChapter: React.FC<WrappedChapterProps> = ({
             <div className="flex flex-col justify-between gap-4">
               <div className="space-y-2.5 font-mono-meta text-xs">
                 <div className="flex items-center justify-between border-b border-[#f5f2fb]/[0.07] pb-2">
-                  <span className="text-[#f0c169]">{CONFIG.couple.nameA}</span>
+                  <span className="text-[#f0c169]">{config.couple.nameA}</span>
                   <span className="text-[#f5f2fb]/80 tabular-nums">
                     {animatedA} ({analytics.pctA}%)
                   </span>
                 </div>
                 <div className="flex items-center justify-between border-b border-[#f5f2fb]/[0.07] pb-2">
-                  <span className="text-[#dd8291]">{CONFIG.couple.nameB}</span>
+                  <span className="text-[#dd8291]">{config.couple.nameB}</span>
                   <span className="text-[#f5f2fb]/80 tabular-nums">
                     {animatedB} ({analytics.pctB}%)
                   </span>
@@ -572,7 +578,7 @@ export const WrappedChapter: React.FC<WrappedChapterProps> = ({
                 data-testid="download-poster-btn"
                 onClick={() => {
                   soundEngine.playChime();
-                  downloadCelestialPoster(polarPoints, analytics);
+                  downloadCelestialPoster(polarPoints, analytics, config.couple);
                 }}
                 className="w-full min-h-[40px] rounded-xl border border-[#f0c169]/35 bg-[#f0c169]/[0.09] px-3.5 py-2 font-mono-meta text-[10px] uppercase tracking-[0.16em] text-[#f0c169] hover:bg-[#f0c169]/18 transition-colors cursor-pointer"
               >
@@ -587,7 +593,7 @@ export const WrappedChapter: React.FC<WrappedChapterProps> = ({
               <div
                 className="flex h-2 w-full overflow-hidden rounded-full bg-[#f5f2fb]/10"
                 role="img"
-                aria-label={`${CONFIG.couple.nameA} lit ${analytics.pctA}% of stars, ${CONFIG.couple.nameB} lit ${analytics.pctB}%`}
+                aria-label={`${config.couple.nameA} lit ${analytics.pctA}% of stars, ${config.couple.nameB} lit ${analytics.pctB}%`}
               >
                 <div
                   className="h-full bg-gradient-to-r from-[#f0c169]/70 to-[#f0c169] transition-all duration-1000 ease-out"
@@ -608,8 +614,8 @@ export const WrappedChapter: React.FC<WrappedChapterProps> = ({
               )}
             </div>
             <div className="mt-2.5 flex items-center justify-between font-mono-meta text-[10px] uppercase tracking-[0.16em] text-[#f5f2fb]/42">
-              <span>{CONFIG.couple.nameA} · gold</span>
-              <span>{CONFIG.couple.nameB} · rose</span>
+              <span>{config.couple.nameA} · gold</span>
+              <span>{config.couple.nameB} · rose</span>
             </div>
           </div>
         </div>
@@ -797,10 +803,10 @@ export const WrappedChapter: React.FC<WrappedChapterProps> = ({
                   </div>
                   <div className="mt-2 flex items-center gap-4 font-mono-meta text-xs tabular-nums">
                     <span className="text-[#f0c169]">
-                      {CONFIG.couple.nameA} · {activeBucket.countA}
+                      {config.couple.nameA} · {activeBucket.countA}
                     </span>
                     <span className="text-[#dd8291]">
-                      {CONFIG.couple.nameB} · {activeBucket.countB}
+                      {config.couple.nameB} · {activeBucket.countB}
                     </span>
                     <span className="text-[#f5f2fb]/45">
                       total {activeBucket.total}
@@ -1142,10 +1148,10 @@ export const WrappedChapter: React.FC<WrappedChapterProps> = ({
               time together
             </div>
             <div className="mt-2 font-serif-display italic text-2xl font-medium text-[#f5f2fb]">
-              {CONFIG.wrapped.timeTogether.value}
+              {config.wrapped.timeTogether.value}
             </div>
             <p className="mt-2 text-xs leading-relaxed text-[#f5f2fb]/60">
-              {CONFIG.wrapped.timeTogether.caption}
+              {config.wrapped.timeTogether.caption}
             </p>
           </div>
 
@@ -1154,10 +1160,10 @@ export const WrappedChapter: React.FC<WrappedChapterProps> = ({
               phrase of the year
             </div>
             <div className="mt-2 font-serif-display italic text-2xl font-medium text-[#f5f2fb]">
-              &ldquo;{CONFIG.wrapped.phraseOfTheYear.phrase}&rdquo;
+              &ldquo;{config.wrapped.phraseOfTheYear.phrase}&rdquo;
             </div>
             <p className="mt-2 text-xs leading-relaxed text-[#f5f2fb]/60">
-              {CONFIG.wrapped.phraseOfTheYear.context}
+              {config.wrapped.phraseOfTheYear.context}
             </p>
           </div>
 
@@ -1167,14 +1173,14 @@ export const WrappedChapter: React.FC<WrappedChapterProps> = ({
                 core memory
               </div>
               <div className="font-mono-meta text-[10px] text-[#f5f2fb]/45">
-                {CONFIG.wrapped.coreMemory.date}
+                {config.wrapped.coreMemory.date}
               </div>
             </div>
             <h3 className="mt-2 font-serif-display italic text-xl sm:text-2xl font-medium text-[#f5f2fb]">
-              {CONFIG.wrapped.coreMemory.title}
+              {config.wrapped.coreMemory.title}
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-[#f5f2fb]/70">
-              {CONFIG.wrapped.coreMemory.detail}
+              {config.wrapped.coreMemory.detail}
             </p>
           </div>
 
@@ -1183,10 +1189,10 @@ export const WrappedChapter: React.FC<WrappedChapterProps> = ({
               comfort show
             </div>
             <h3 className="mt-2 font-serif-display italic text-xl font-medium text-[#f5f2fb]">
-              {CONFIG.wrapped.comfortShow.title}
+              {config.wrapped.comfortShow.title}
             </h3>
             <p className="mt-1.5 text-sm leading-relaxed text-[#f5f2fb]/65">
-              {CONFIG.wrapped.comfortShow.note}
+              {config.wrapped.comfortShow.note}
             </p>
           </div>
 
@@ -1195,12 +1201,12 @@ export const WrappedChapter: React.FC<WrappedChapterProps> = ({
               top 3 soundtrack of 2026
             </div>
             <div className="mt-4 space-y-3.5">
-              {CONFIG.wrapped.topSoundtrack.map((track, idx) => (
+              {config.wrapped.topSoundtrack.map((track, idx) => (
                 <div
                   key={idx}
                   className="flex items-center gap-3.5 border-b border-[#f5f2fb]/[0.07] pb-3.5 last:border-b-0 last:pb-0"
                 >
-                  <SoundtrackCover src={track.coverPath} index={idx} title={track.title} />
+                  <SoundtrackCover src={resolveMediaUrl(track.coverPath)} index={idx} title={track.title} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
                       <span className="font-mono-meta text-[11px] text-[#f0c169]/80">0{idx + 1}</span>

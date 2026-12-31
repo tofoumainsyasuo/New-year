@@ -628,52 +628,52 @@
 }
 
 .transit-veil {
-  animation: transitVeilPulse 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: transitVeilPulse 1.16s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .transit-emblem {
-  animation: transitEmblemFocus 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: transitEmblemFocus 1.16s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .transit-astrolabe-outer {
-  animation: astrolabeOuter 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: astrolabeOuter 1.16s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .transit-astrolabe-inner {
-  animation: astrolabeInner 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: astrolabeInner 1.16s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .transit-shutter-top {
-  animation: shutterTopBlade 0.86s cubic-bezier(0.25, 0.95, 0.35, 1) both;
+  animation: shutterTopBlade 1.16s cubic-bezier(0.25, 0.95, 0.35, 1) both;
 }
 
 .transit-shutter-bottom {
-  animation: shutterBottomBlade 0.86s cubic-bezier(0.25, 0.95, 0.35, 1) both;
+  animation: shutterBottomBlade 1.16s cubic-bezier(0.25, 0.95, 0.35, 1) both;
 }
 
 .transit-shutter-line {
-  animation: shutterFlashLine 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: shutterFlashLine 1.16s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .transit-meridian-rise {
-  animation: meridianHorizonRise 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: meridianHorizonRise 1.16s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .transit-vinyl-groove {
-  animation: vinylGroovePulse 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: vinylGroovePulse 1.16s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .transit-crane-thread {
   stroke-dasharray: 620;
-  animation: craneThreadDraw 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: craneThreadDraw 1.16s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .transit-crane-glide {
-  animation: craneDiagonalGlide 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: craneDiagonalGlide 1.16s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .transit-hub-meridian {
-  animation: hubMeridianSweep 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: hubMeridianSweep 1.16s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* ---------- Reduced Motion Compliance ---------- */

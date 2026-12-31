@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CONFIG } from '../config';
+import { useCapsuleConfig } from '../context/CapsuleConfigContext';
 import type { HighlightPhoto } from '../types';
 import { soundEngine } from '../utils/soundEngine';
 
@@ -7,16 +7,22 @@ const CARD_REST_ROTATIONS = [-1.1, 0.9, -0.7, 1.0, -0.8, 0.6];
 
 interface PolaroidPhotoFrameProps {
   photo: HighlightPhoto;
+  resolvedSrc: string;
   index: number;
   developing?: boolean;
 }
 
 const PolaroidPhotoFrame: React.FC<PolaroidPhotoFrameProps> = ({
   photo,
+  resolvedSrc,
   index,
   developing = false,
 }) => {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [resolvedSrc]);
 
   if (failed) {
     return (
@@ -76,7 +82,7 @@ const PolaroidPhotoFrame: React.FC<PolaroidPhotoFrameProps> = ({
 
   return (
     <img
-      src={photo.imagePath}
+      src={resolvedSrc}
       alt={`${photo.location} — ${photo.date}`}
       referrerPolicy="no-referrer"
       draggable={false}
@@ -92,24 +98,28 @@ const PolaroidPhotoFrame: React.FC<PolaroidPhotoFrameProps> = ({
 };
 
 interface FilmstripThumbProps {
-  photo: HighlightPhoto;
+  resolvedSrc: string;
   index: number;
 }
 
-const FilmstripThumb: React.FC<FilmstripThumbProps> = ({ photo, index }) => {
+const FilmstripThumb: React.FC<FilmstripThumbProps> = ({ resolvedSrc, index }) => {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [resolvedSrc]);
 
   if (failed) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-[#14102b] font-mono-meta text-[9px] text-[#f0c169]/65">
-        0{index + 1}
+        {String(index + 1).padStart(2, '0')}
       </div>
     );
   }
 
   return (
     <img
-      src={photo.imagePath}
+      src={resolvedSrc}
       alt=""
       aria-hidden="true"
       referrerPolicy="no-referrer"
@@ -121,10 +131,17 @@ const FilmstripThumb: React.FC<FilmstripThumbProps> = ({ photo, index }) => {
 };
 
 export const HighlightsChapter: React.FC = () => {
-  const photos = CONFIG.highlights;
+  const { config, resolveMediaUrl } = useCapsuleConfig();
+  const photos = config.highlights;
   const total = photos.length;
 
   const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    if (total > 0 && activeIndex >= total) {
+      setActiveIndex(total - 1);
+    }
+  }, [total, activeIndex]);
   const [flipped, setFlipped] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
   const [dragX, setDragX] = useState(0);
@@ -352,7 +369,7 @@ export const HighlightsChapter: React.FC = () => {
                   {/* Film-frame edge imprint */}
                   <div className="mb-2 flex items-center justify-between px-0.5 font-mono-meta text-[9px] uppercase tracking-[0.22em] text-[#f5f2fb]/42">
                     <span>
-                      exp 0{idx + 1}a / 0{total}
+                      exp {String(idx + 1).padStart(2, '0')}a / {String(total).padStart(2, '0')}
                     </span>
                     <span className="text-[#f0c169]/72">
                       iso 400 &#10022;
@@ -362,6 +379,7 @@ export const HighlightsChapter: React.FC = () => {
                   <div className="relative flex-1 overflow-hidden rounded-[4px] border border-[#f5f2fb]/10 bg-[#080612]">
                     <PolaroidPhotoFrame
                       photo={photo}
+                      resolvedSrc={resolveMediaUrl(photo.imagePath)}
                       index={idx}
                       developing={isTop && developing}
                     />
@@ -409,7 +427,7 @@ export const HighlightsChapter: React.FC = () => {
                   <div className="flex items-center justify-between font-mono-meta text-[10px] uppercase tracking-[0.2em] text-[#f0c169]/78">
                     <span>{photo.date}</span>
                     <span>
-                      0{idx + 1}a / 0{total}
+                      {String(idx + 1).padStart(2, '0')}a / {String(total).padStart(2, '0')}
                     </span>
                   </div>
 
@@ -512,13 +530,13 @@ export const HighlightsChapter: React.FC = () => {
                     : 'border-[#f5f2fb]/15 opacity-50 hover:opacity-85 hover:border-[#f5f2fb]/35'
                 }`}
               >
-                <FilmstripThumb photo={p} index={idx} />
+                <FilmstripThumb resolvedSrc={resolveMediaUrl(p.imagePath)} index={idx} />
                 <span
                   className={`pointer-events-none absolute right-0.5 bottom-0.5 rounded-[2px] bg-[#05040d]/80 px-1 font-mono-meta text-[8px] leading-tight ${
                     isCur ? 'text-[#f0c169]' : 'text-[#f5f2fb]/60'
                   }`}
                 >
-                  0{idx + 1}
+                  {String(idx + 1).padStart(2, '0')}
                 </span>
               </button>
             );

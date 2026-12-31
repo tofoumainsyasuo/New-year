@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CONFIG, nameFor } from './config';
-import type { BucketItem, ChapterId, Identity, OpeningStage, OurSkyData } from './types';
+import { useCapsuleConfig } from './context/CapsuleConfigContext';
+import type { BucketItem, CapsuleConfig, ChapterId, Identity, OpeningStage, OurSkyData } from './types';
 import { compute2026Analytics, computeCountdown } from './utils/skyMath';
 import { subscribeOurSky, type OurSkyActions } from './utils/firebaseService';
 import { soundEngine } from './utils/soundEngine';
@@ -13,6 +13,7 @@ import { BucketListChapter } from './components/BucketListChapter';
 import { SongLetterChapter } from './components/SongLetterChapter';
 import { IdentityModal, TopChrome } from './components/TopChrome';
 import { ObservatoryOverlay } from './components/ObservatoryOverlay';
+import { CuratorStudioModal } from './components/CuratorStudioModal';
 import {
   ChapterTransitionOverlay,
   type ChapterTransitState,
@@ -29,11 +30,11 @@ function getInitialIdentity(): Identity | null {
   }
 }
 
-function getInitialStage(): OpeningStage {
+function getInitialStage(cfg: CapsuleConfig): OpeningStage {
   const params = new URLSearchParams(window.location.search);
-  if (params.get('autostart') === '1') return 'open';
-  if (CONFIG.bypassCountdownForPreview) return 'portal';
-  const cd = computeCountdown(CONFIG.unlockDate, Date.now());
+  if (params.get('autostart') === '1' || params.get('edit') === '1') return 'open';
+  if (params.get('preview') === '1' || cfg.bypassCountdownForPreview) return 'portal';
+  const cd = computeCountdown(cfg.unlockDate, Date.now());
   return cd.isUnlocked ? 'portal' : 'countdown';
 }
 
@@ -46,15 +47,20 @@ const CHAPTER_NEBULA_BOOST: Record<ChapterId, { a: number; b: number; c: number 
 };
 
 export default function App() {
+  const { config, hasDraft, nameFor } = useCapsuleConfig();
   const skyRef = useRef<SkyCanvasHandle | null>(null);
   const actionsRef = useRef<OurSkyActions | null>(null);
 
-  const [openingStage, setOpeningStage] = useState<OpeningStage>(getInitialStage);
+  const [openingStage, setOpeningStage] = useState<OpeningStage>(() => getInitialStage(config));
   const [activeChapter, setActiveChapter] = useState<ChapterId>('hub');
+  const [curatorOpen, setCuratorOpen] = useState<boolean>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('edit') === '1';
+  });
   const [identity, setIdentity] = useState<Identity | null>(getInitialIdentity);
   const [identityModalOpen, setIdentityModalOpen] = useState<boolean>(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1') return false;
+    if (params.get('autostart') === '1' || params.get('edit') === '1') return false;
     return getInitialIdentity() === null;
   });
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => soundEngine.isEnabled());
@@ -88,6 +94,7 @@ export default function App() {
     milestones: [],
     bucketList: [],
     firstStar2027: null,
+    wishes: [],
     source: 'fallback',
     loaded: false,
   });
@@ -141,19 +148,23 @@ export default function App() {
         setTransitState((prev) =>
           prev && prev.id === transitId ? { ...prev, phase: 'in' } : prev
         );
-      }, 360);
+      }, 540);
 
       transitTimersRef.current.done = window.setTimeout(() => {
         setTransitState((prev) => (prev && prev.id === transitId ? null : prev));
-      }, 880);
+      }, 1160);
     },
     [activeChapter, transitState, clearTransitTimers]
   );
 
-  // Escape key closes observatory, identity modal, or returns to hub
+  // Escape key closes Curator Studio, observatory, identity modal, or returns to hub
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (curatorOpen) {
+        setCuratorOpen(false);
+        return;
+      }
       if (observatory.open) {
         setObservatory((prev) => ({ ...prev, open: false }));
         return;
@@ -168,7 +179,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [observatory.open, identityModalOpen, identity, openingStage, activeChapter, handleNavigate]);
+  }, [curatorOpen, observatory.open, identityModalOpen, identity, openingStage, activeChapter, handleNavigate]);
 
   // Mobile left-edge swipe back to 2027 hub (excluded on Polaroid deck)
   useEffect(() => {
@@ -280,16 +291,25 @@ export default function App() {
 
   const handleAddBucket = (text: string, addedBy: Identity) => {
     actionsRef.current?.addBucketItem(text, addedBy);
-    showToast('Added to 2027 bucket list');
+    showToast('Wish saved to 2027 garden ✦');
   };
 
   const handleDeleteBucket = (id: string) => {
     actionsRef.current?.deleteBucketItem(id);
   };
 
+  const handleAddWish = (text: string, who: Identity) => {
+    actionsRef.current?.addWish(text, who);
+    showToast('2027 wish sealed live ✦');
+  };
+
+  const handleDeleteWish = (id: string) => {
+    actionsRef.current?.deleteWish(id);
+  };
+
   const handleLightFirstStar = async (who: Identity, note: string) => {
     if (!actionsRef.current) return;
-    await actionsRef.current.lightFirstStar2027(who, note);
+    await actionsRef.current.lightFirstStar2027(who, note, config.firebase.alsoPushToMainSky);
     // Align all 332 stars from 2026 into '2027' for a breathtaking moment around the newly lit star
     skyRef.current?.setFormation('2027');
     window.setTimeout(() => {
@@ -347,6 +367,7 @@ export default function App() {
         soundEnabled={soundEnabled}
         dataSource={skyData.source}
         isReplaying={isReplaying}
+        isLockedCountdown={openingStage === 'countdown'}
         onNavigate={handleNavigate}
         onReplaySky={handleReplaySky}
         onExportSky={handleExportSky}
@@ -396,11 +417,12 @@ export default function App() {
             pctB={analytics.pctB}
             bucketDone={bucketDone}
             bucketTotal={bucketTotal}
-            highlightCount={CONFIG.highlights.length}
+            highlightCount={config.highlights.length}
             firstStarLit={Boolean(skyData.firstStar2027)}
             onSelectChapter={handleNavigate}
             onReplaySky={handleReplaySky}
             onForm2027={handleOpenForm2027}
+            onOpenCuratorStudio={() => setCuratorOpen(true)}
           />
         ) : activeChapter === 'wrapped' ? (
           <WrappedChapter
@@ -425,7 +447,10 @@ export default function App() {
           <SongLetterChapter
             identity={identity}
             firstStar2027={skyData.firstStar2027}
+            wishes={skyData.wishes}
             onLightFirstStar={handleLightFirstStar}
+            onAddWish={handleAddWish}
+            onDeleteWish={handleDeleteWish}
             onRequireIdentity={() => setIdentityModalOpen(true)}
             onLaunchSpark={(fx, fy, color) => skyRef.current?.triggerParabolicSpark(fx, fy, color)}
             onCelebrationWave={(fx, fy, color) =>
@@ -448,6 +473,7 @@ export default function App() {
         onSetTimeMachineDate={(ts) => skyRef.current?.setTimeMachineDate(ts)}
         onSetFormation={(mode) => skyRef.current?.setFormation(mode)}
         onSetSpotlightStar={(starId) => skyRef.current?.setSpotlightStar(starId)}
+        onSelectChapter={handleNavigate}
         onExportSky={handleExportSky}
         onClose={() => setObservatory((prev) => ({ ...prev, open: false }))}
       />
@@ -459,6 +485,29 @@ export default function App() {
         onSelect={handleSelectIdentity}
         onClose={() => setIdentityModalOpen(false)}
       />
+
+      {/* Hidden Private Curator Studio Modal (?edit=1 or 5 taps on footer signature) */}
+      <CuratorStudioModal
+        open={curatorOpen}
+        onClose={() => setCuratorOpen(false)}
+        onToast={showToast}
+        onPreviewChapter={(chapter) => {
+          setOpeningStage('open');
+          handleNavigate(chapter);
+        }}
+      />
+
+      {/* Unobtrusive re-open handle visible ONLY while Inno has an active local draft */}
+      {hasDraft && !curatorOpen && (
+        <button
+          type="button"
+          data-testid="curator-draft-reopen-btn"
+          onClick={() => setCuratorOpen(true)}
+          className="fixed bottom-4 left-4 z-40 min-h-[38px] rounded-full border border-[#f0c169]/45 bg-[#0b081b]/90 px-3.5 py-1.5 font-mono-meta text-[10px] uppercase tracking-[0.16em] text-[#f0c169] shadow-[0_8px_24px_rgba(5,4,13,0.72)] backdrop-blur-md hover:border-[#f0c169] hover:bg-[#140f2e] transition-colors cursor-pointer"
+        >
+          &#10022; Local draft · Studio
+        </button>
+      )}
 
       {/* Minimal Toast */}
       <div

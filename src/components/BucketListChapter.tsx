@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CONFIG, nameFor } from '../config';
+import { useCapsuleConfig } from '../context/CapsuleConfigContext';
 import type { BucketItem, Identity } from '../types';
 import { getPlantStageFromProgress } from '../utils/skyMath';
 import { GrowingPlantSvg } from './OurSkyMotifs';
@@ -15,7 +15,7 @@ interface BucketListChapterProps {
   onBurst: (x: number, y: number, color: string, count?: number) => void;
 }
 
-type FilterMode = 'all' | 'todo' | 'done';
+type FilterMode = 'all' | 'todo' | 'done' | 'A' | 'B';
 
 const STAGE_CAPTIONS = [
   'seed',
@@ -34,6 +34,7 @@ export const BucketListChapter: React.FC<BucketListChapterProps> = ({
   onRequireIdentity,
   onBurst,
 }) => {
+  const { config, nameFor } = useCapsuleConfig();
   const [filter, setFilter] = useState<FilterMode>('all');
   const [draft, setDraft] = useState('');
   const [formError, setFormError] = useState('');
@@ -48,6 +49,8 @@ export const BucketListChapter: React.FC<BucketListChapterProps> = ({
   const plantStage = getPlantStageFromProgress(doneCount, totalCount);
   const prevStageRef = useRef(plantStage);
   const plantBoxRef = useRef<HTMLDivElement | null>(null);
+  const composerInputRef = useRef<HTMLInputElement | null>(null);
+  const submitBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (plantStage > prevStageRef.current) {
@@ -70,6 +73,8 @@ export const BucketListChapter: React.FC<BucketListChapterProps> = ({
   const filteredItems = items.filter((item) => {
     if (filter === 'todo') return !item.done;
     if (filter === 'done') return item.done;
+    if (filter === 'A') return item.addedBy === 'A';
+    if (filter === 'B') return item.addedBy === 'B';
     return true;
   });
 
@@ -92,13 +97,27 @@ export const BucketListChapter: React.FC<BucketListChapterProps> = ({
     }
     const trimmed = draft.trim();
     if (!trimmed) {
-      setFormError('Write a 2027 goal first.');
+      setFormError('Write a 2027 wish or goal first.');
       return;
     }
     setFormError('');
+    if (submitBtnRef.current) {
+      const rect = submitBtnRef.current.getBoundingClientRect();
+      onBurst(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+        identity === 'B' ? '#dd8291' : '#f0c169',
+        18
+      );
+    }
     onAddItem(trimmed, identity);
     setDraft('');
     soundEngine.playChime();
+  };
+
+  const focusComposer = () => {
+    composerInputRef.current?.focus();
+    composerInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   const activeColor = identity === 'B' ? '#dd8291' : '#f0c169';
@@ -111,13 +130,13 @@ export const BucketListChapter: React.FC<BucketListChapterProps> = ({
       {/* Header */}
       <header className="text-center animate-stage-enter">
         <div className="font-mono-meta text-[11px] uppercase tracking-[0.24em] text-[#f0c169]/85">
-          chapter 2 · shared garden
+          chapter 2 · shared garden &amp; wishes
         </div>
         <h1 className="mt-3 font-serif-display text-3xl sm:text-5xl font-medium leading-tight text-[#f5f2fb]">
-          2027 <span className="italic font-semibold text-[#f0c169]">bucket list</span>.
+          2027 <span className="italic font-semibold text-[#f0c169]">wishes &amp; plans</span>.
         </h1>
-        <p className="mx-auto mt-3 max-w-md text-sm sm:text-[15px] leading-relaxed text-[#f5f2fb]/58">
-          Shared plans for the year ahead. Each one checked off brings the 2027 plant closer to full bloom.
+        <p className="mx-auto mt-3 max-w-md text-sm sm:text-[15px] leading-relaxed text-[#f5f2fb]/60">
+          Add your own wishes for 2027 anytime — everything syncs live between both of your skies and grows our plant toward bloom.
         </p>
       </header>
 
@@ -145,9 +164,9 @@ export const BucketListChapter: React.FC<BucketListChapterProps> = ({
                 stage 0{plantStage + 1} · {STAGE_CAPTIONS[plantStage]}
               </div>
               <div className="font-mono-meta text-[10px] tracking-[0.06em] text-[#f5f2fb]/45">
-                <span className="text-[#f0c169]">{CONFIG.couple.nameA} {countA}</span>
+                <span className="text-[#f0c169]">{config.couple.nameA} {countA}</span>
                 <span className="mx-1.5">&middot;</span>
-                <span className="text-[#dd8291]">{CONFIG.couple.nameB} {countB}</span>
+                <span className="text-[#dd8291]">{config.couple.nameB} {countB}</span>
               </div>
             </div>
 
@@ -170,10 +189,29 @@ export const BucketListChapter: React.FC<BucketListChapterProps> = ({
         </div>
       </section>
 
+      {/* Inviting Shared Wish Prompt Card so Yuki immediately knows she can add her own */}
+      <div className="mt-4 glass-card rounded-2xl px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3 border-[#dd8291]/25">
+        <div className="min-w-0 flex-1">
+          <div className="font-mono-meta text-[10px] uppercase tracking-[0.18em] text-[#dd8291]/90">
+            &#10022; room for your own 2027 wishes
+          </div>
+          <p className="mt-0.5 text-xs sm:text-sm text-[#f5f2fb]/65">
+            Anything you add glows in {identity === 'A' ? 'gold' : 'rose'} and appears live for both of you.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={focusComposer}
+          className="min-h-[38px] shrink-0 rounded-full border border-[#dd8291]/40 bg-[#dd8291]/12 px-4 py-1.5 font-mono-meta text-[10px] uppercase tracking-[0.14em] text-[#dd8291] hover:border-[#dd8291]/70 hover:bg-[#dd8291]/20 transition-colors cursor-pointer"
+        >
+          + Add a wish
+        </button>
+      </div>
+
       {/* Segmented Filter Controls */}
-      <div className="mt-6 flex items-center justify-between gap-3">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5">
         <div
-          className="inline-flex rounded-xl border border-[#f5f2fb]/12 bg-[#100c26]/65 p-1 backdrop-blur-md"
+          className="inline-flex flex-wrap rounded-xl border border-[#f5f2fb]/12 bg-[#100c26]/65 p-1 backdrop-blur-md"
           role="group"
           aria-label="Filter bucket list items"
         >
@@ -182,18 +220,24 @@ export const BucketListChapter: React.FC<BucketListChapterProps> = ({
               { id: 'all', label: 'all' },
               { id: 'todo', label: 'to do' },
               { id: 'done', label: 'done' },
+              { id: 'A', label: config.couple.nameA },
+              { id: 'B', label: config.couple.nameB },
             ] as const
           ).map((tab) => {
             const active = filter === tab.id;
+            const accentClass =
+              tab.id === 'B'
+                ? 'bg-[#dd8291]/20 text-[#dd8291]'
+                : 'bg-[#f0c169]/20 text-[#f0c169]';
             return (
               <button
                 key={tab.id}
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilter(tab.id)}
-                className={`min-h-[34px] rounded-lg px-3.5 py-1 font-mono-meta text-[11px] uppercase tracking-[0.1em] transition-colors cursor-pointer ${
+                className={`min-h-[34px] rounded-lg px-3 py-1 font-mono-meta text-[10px] sm:text-[11px] uppercase tracking-[0.1em] transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#f0c169]/20 text-[#f0c169]'
+                    ? accentClass
                     : 'text-[#f5f2fb]/55 hover:text-[#f5f2fb]'
                 }`}
               >
@@ -216,7 +260,9 @@ export const BucketListChapter: React.FC<BucketListChapterProps> = ({
               ? 'Nothing checked off yet — tap any item when it happens.'
               : filter === 'todo'
               ? 'Everything on the list is blooming.'
-              : 'Plant your first 2027 goal below.'}
+              : filter === 'A' || filter === 'B'
+              ? `No wishes from ${nameFor(filter)} yet — add one below.`
+              : 'Plant your first 2027 wish below.'}
           </div>
         ) : (
           filteredItems.map((item) => {
@@ -345,6 +391,7 @@ export const BucketListChapter: React.FC<BucketListChapterProps> = ({
           </span>
 
           <input
+            ref={composerInputRef}
             type="text"
             value={draft}
             onChange={(e) => {
@@ -352,14 +399,19 @@ export const BucketListChapter: React.FC<BucketListChapterProps> = ({
               if (formError) setFormError('');
             }}
             maxLength={120}
-            aria-label="Add a new 2027 bucket list goal"
-            placeholder="add something for 2027..."
+            aria-label="Add a new 2027 bucket list wish"
+            placeholder={
+              identity
+                ? `add a 2027 wish as ${nameFor(identity)}...`
+                : 'add your own wish for 2027...'
+            }
             className="min-w-0 flex-1 bg-transparent text-sm text-[#f5f2fb] placeholder:text-[#f5f2fb]/35 focus:outline-none"
           />
 
           <button
+            ref={submitBtnRef}
             type="submit"
-            aria-label="Add bucket list goal"
+            aria-label="Add bucket list wish"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f5f2fb]/12 text-[#f5f2fb] hover:bg-[#f0c169] hover:text-[#05040d] transition-colors cursor-pointer"
           >
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">

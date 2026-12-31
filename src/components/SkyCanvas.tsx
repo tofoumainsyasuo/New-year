@@ -1,14 +1,16 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { ChapterId, StarEntry } from '../types';
-import { CONFIG, nameFor } from '../config';
+import { useCapsuleConfig } from '../context/CapsuleConfigContext';
 import {
   GOLD_RGB,
   ROSE_RGB,
   computeFieldStars,
   computeStars,
+  generateChapterIntroTargets,
   generateConstellation2027,
   getMoonPhaseInfo,
   seededRandom,
+  type ChapterIntroTargets,
   type ComputedStar,
   type Constellation2027Result,
   type FieldStar,
@@ -269,6 +271,9 @@ function drawAstronomicalMoon(
 
 export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
   ({ entries, activeChapter, onReplayStateChange }, ref) => {
+    const { config, nameFor } = useCapsuleConfig();
+    const nameForRef = useRef(nameFor);
+    nameForRef.current = nameFor;
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const entriesRef = useRef<StarEntry[]>(entries);
     const chapterRef = useRef<ChapterId>(activeChapter);
@@ -300,7 +305,18 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
       edges: [],
       trussEdges: [],
       haloEdges: [],
-      bounds: { cx: 0, cy: 0, width: 0, height: 0, startX: 0, startY: 0, digitW: 0, gap: 0 },
+      digitPaths: [],
+      bounds: {
+        cx: 0,
+        cy: 0,
+        width: 0,
+        height: 0,
+        startX: 0,
+        startY: 0,
+        digitW: 0,
+        gap: 0,
+        digitCenters: [],
+      },
     });
     const formationTargetRef = useRef<number>(0); // 0 = cosmos, 1 = '2027'
     const formationProgressRef = useRef<number>(0);
@@ -312,20 +328,24 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
     const lastSpotlightRippleIdRef = useRef<string | null>(null);
     const transitRef = useRef<{
       active: boolean;
+      to: ChapterId;
       startMs: number;
       durationMs: number;
       dirX: number;
       dirY: number;
       swirl: number;
       zoom: number;
+      introTargets: ChapterIntroTargets | null;
     }>({
       active: false,
+      to: 'hub',
       startMs: 0,
-      durationMs: 680,
+      durationMs: 1160,
       dirX: 0,
       dirY: 0,
       swirl: 0,
       zoom: 0,
+      introTargets: null,
     });
     const pointerScreenRef = useRef<{ x: number; y: number; active: boolean }>({
       x: 0,
@@ -614,21 +634,28 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
 
     const triggerChapterTransit = (to: ChapterId) => {
       const profiles: Record<ChapterId, { dirX: number; dirY: number; swirl: number; zoom: number }> = {
-        wrapped: { dirX: 0, dirY: 0, swirl: 0.24, zoom: 0.16 },
-        highlights: { dirX: -1.1, dirY: 0, swirl: 0, zoom: 0.04 },
-        bucketlist: { dirX: 0, dirY: 0.92, swirl: -0.05, zoom: 0.06 },
-        letter: { dirX: 0.78, dirY: -0.52, swirl: 0.08, zoom: 0.08 },
-        hub: { dirX: 0, dirY: 0, swirl: -0.14, zoom: -0.11 },
+        wrapped: { dirX: 0, dirY: 0, swirl: 0.22, zoom: 0.14 },
+        highlights: { dirX: -0.95, dirY: 0, swirl: 0, zoom: 0.04 },
+        bucketlist: { dirX: 0, dirY: 0.84, swirl: -0.04, zoom: 0.05 },
+        letter: { dirX: 0.72, dirY: -0.46, swirl: 0.08, zoom: 0.07 },
+        hub: { dirX: 0, dirY: 0, swirl: -0.14, zoom: -0.1 },
       };
       const p = profiles[to] || profiles.hub;
+      const { w, h } = dimsRef.current;
+      const introTargets =
+        w > 0 && h > 0 && starsRef.current.length > 0
+          ? generateChapterIntroTargets(to, starsRef.current.length, w, h)
+          : null;
       transitRef.current = {
         active: true,
+        to,
         startMs: performance.now(),
-        durationMs: 860,
+        durationMs: 1160,
         dirX: p.dirX,
         dirY: p.dirY,
         swirl: p.swirl,
         zoom: p.zoom,
+        introTargets,
       };
     };
 
@@ -757,7 +784,13 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
             duration: 850,
           });
           soundEngine.playChime();
-          showSkyTooltip(px, py, `${nameFor(hit.who)} · ${dateStr} · ${timeStr}`, milestoneParts, hit.note);
+          showSkyTooltip(
+            px,
+            py,
+            `${nameForRef.current(hit.who)} · ${dateStr} · ${timeStr}`,
+            milestoneParts,
+            hit.note
+          );
         } else {
           setTooltip((prev) => (prev.visible ? { ...prev, visible: false } : prev));
         }
@@ -813,6 +846,7 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
       let rafId = 0;
       let lastHudUpdate = 0;
       let lastDrawTime = 0;
+      let prevFrameMs = performance.now();
       let lastTmTs: number | null = null;
       let lastFormT = -1;
       let lastSpotId: string | null = null;
@@ -820,13 +854,16 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
       const drawFrame = (now: number) => {
         rafId = requestAnimationFrame(drawFrame);
         if (document.hidden) return;
+        const frameDtSec = Math.min(0.08, Math.max(0.008, (now - prevFrameMs) / 1000));
+        prevFrameMs = now;
 
-        // Smooth formation morph progression (instant snap under prefers-reduced-motion)
+        // Frame-rate independent 2027 formation morph (~0.95s crisp arrival on both 120Hz phones & software renderers)
         const fDiff = formationTargetRef.current - formationProgressRef.current;
         if (reduceMotion) {
           formationProgressRef.current = formationTargetRef.current;
-        } else if (Math.abs(fDiff) > 0.001) {
-          formationProgressRef.current += fDiff * 0.065;
+        } else if (Math.abs(fDiff) > 0.002) {
+          const step = Math.sign(fDiff) * Math.min(Math.abs(fDiff), frameDtSec * 1.15);
+          formationProgressRef.current += step;
         } else {
           formationProgressRef.current = formationTargetRef.current;
         }
@@ -851,18 +888,21 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
         const tmTs = timeMachineTsRef.current;
         const tmChanged = tmTs !== lastTmTs;
 
-        // Chapter transit celestial slew envelope (0 -> 1 -> 0 over 680ms)
+        // Chapter transit star-gathering numeral-to-motif envelope (0 -> 1 over 1160ms)
         const tr = transitRef.current;
+        let transitP = 0;
         let transitEnv = 0;
         let transitDeriv = 0;
         if (tr.active) {
           const p = (now - tr.startMs) / tr.durationMs;
           if (p >= 1 || reduceMotion) {
             tr.active = false;
+            tr.introTargets = null;
           } else {
-            transitEnv = Math.sin(p * Math.PI);
-            // Peak streak intensity around the middle 30-70% of the slew
-            transitDeriv = Math.pow(transitEnv, 1.35);
+            transitP = Math.max(0, Math.min(1, p));
+            transitEnv = Math.sin(transitP * Math.PI);
+            // Peak starlight comet streak intensity during numeral gather & motif bloom
+            transitDeriv = Math.pow(transitEnv, 1.15);
           }
         }
 
@@ -1002,9 +1042,15 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
         const starPrevY = new Float32Array(curStars.length);
         const starVisible = new Uint8Array(curStars.length);
         const starGravityBoost = new Float32Array(curStars.length);
+        const starIntroBoost = new Float32Array(curStars.length);
         let spotlightIdx = -1;
         const midX = W / 2;
         const midY = H / 2;
+        const smoothStep = (v: number) => {
+          const c = Math.max(0, Math.min(1, v));
+          return c * c * (3 - 2 * c);
+        };
+        const introTargets = tr.active && easedForm < 0.2 ? tr.introTargets : null;
 
         for (let i = 0; i < curStars.length; i++) {
           const s = curStars[i];
@@ -1019,24 +1065,69 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
           let streakDx = 0;
           let streakDy = 0;
 
-          // Celestial Telescope Slew during page transitions (swirl, directional pan, and radial parallax warp)
+          // Star-gathering numeral -> tailored chapter motif intro choreography
           if (transitEnv > 0.002 && easedForm < 0.2) {
-            const depth = 0.55 + (s.parallax / 32) * 0.95;
-            const dxC = bx - midX;
-            const dyC = by - midY;
-            const zScale = 1 + tr.zoom * transitEnv * depth;
-            const angle = tr.swirl * transitEnv * depth;
-            const cosA = Math.cos(angle);
-            const sinA = Math.sin(angle);
-            const rx = (dxC * cosA - dyC * sinA) * zScale;
-            const ry = (dxC * sinA + dyC * cosA) * zScale;
-            const panScale = Math.min(W, H) * 0.11 * depth;
-            const nx = midX + rx + tr.dirX * panScale * transitEnv;
-            const ny = midY + ry + tr.dirY * panScale * transitEnv;
-            streakDx = (nx - bx) * 0.62 * transitDeriv;
-            streakDy = (ny - by) * 0.62 * transitDeriv;
-            bx = nx;
-            by = ny;
+            const it = introTargets?.points[i];
+            if (it && it.participates) {
+              // Phase 1 (0..0.44): gather into sculpted numeral; Phase 2 (0.44..0.78): morph into chapter motif; Phase 3 (0.78..1): release back to cosmos
+              const stagger = it.orderT * 0.08;
+              const gatherIn = smoothStep((transitP - stagger) / 0.3);
+              const motifMix = smoothStep((transitP - 0.42) / 0.24);
+              const releaseOut = smoothStep((transitP - 0.78) / 0.22);
+              const holdWeight = gatherIn * (1 - releaseOut);
+
+              // Subtle live rotation on astrolabe ('wrapped') and vinyl ('letter') motifs
+              let mxTarget = it.motifX;
+              let myTarget = it.motifY;
+              if (motifMix > 0.01 && (tr.to === 'wrapped' || tr.to === 'letter')) {
+                const rot = (tr.to === 'wrapped' ? 0.34 : 0.42) * motifMix;
+                const dmx = mxTarget - midX;
+                const dmy = myTarget - midY;
+                const cosR = Math.cos(rot);
+                const sinR = Math.sin(rot);
+                mxTarget = midX + dmx * cosR - dmy * sinR;
+                myTarget = midY + dmx * sinR + dmy * cosR;
+              }
+
+              const targetX = it.glyphX + (mxTarget - it.glyphX) * motifMix;
+              const targetY = it.glyphY + (myTarget - it.glyphY) * motifMix;
+              const dxT = targetX - bx;
+              const dyT = targetY - by;
+              // Graceful curved orbital swoop while gathering & releasing
+              const swirlSign = i % 2 === 0 ? 1 : -1;
+              const arcAmt = Math.sin(holdWeight * Math.PI) * 0.17 * swirlSign;
+              const nx = bx + dxT * holdWeight - dyT * arcAmt;
+              const ny = by + dyT * holdWeight + dxT * arcAmt;
+
+              // Velocity-proportional comet trail (strongest during gather-in and motif-bloom)
+              const motionVel =
+                Math.sin(gatherIn * Math.PI) * 0.32 +
+                Math.sin(motifMix * Math.PI) * 0.22 +
+                Math.sin(releaseOut * Math.PI) * 0.24;
+              streakDx = (nx - bx) * Math.min(0.45, motionVel * 0.95);
+              streakDy = (ny - by) * Math.min(0.45, motionVel * 0.95);
+              bx = nx;
+              by = ny;
+              starIntroBoost[i] = holdWeight * (it.isAnchor ? 1 : 0.55);
+            } else {
+              // Ambient non-gathered cosmos stars perform a restrained telescope slew around the focal numeral
+              const depth = 0.45 + (s.parallax / 32) * 0.8;
+              const dxC = bx - midX;
+              const dyC = by - midY;
+              const zScale = 1 + tr.zoom * transitEnv * depth;
+              const angle = tr.swirl * transitEnv * depth;
+              const cosA = Math.cos(angle);
+              const sinA = Math.sin(angle);
+              const rx = (dxC * cosA - dyC * sinA) * zScale;
+              const ry = (dxC * sinA + dyC * cosA) * zScale;
+              const panScale = Math.min(W, H) * 0.08 * depth;
+              const nx = midX + rx + tr.dirX * panScale * transitEnv;
+              const ny = midY + ry + tr.dirY * panScale * transitEnv;
+              streakDx = (nx - bx) * 0.46 * transitDeriv;
+              streakDy = (ny - by) * 0.46 * transitDeriv;
+              bx = nx;
+              by = ny;
+            }
           }
 
           // Organic circular differential gravity well anchored to the hold button (zero rectangular box rotation!)
@@ -1061,12 +1152,11 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
             starGravityBoost[i] = influence * easedTension;
           }
 
-          // Graceful curved orbital morph into the 3-tier '2 0 2 7' star-atlas constellation
+          // Choreographed sequential wave morph (2 -> 0 -> 2 -> 7) into the 3-tier star-atlas constellation
           if (easedForm > 0.001 && c2027.points[i]) {
             const tp = c2027.points[i];
-            // Subtle per-digit & per-tier stagger so stars sweep in organically rather than moving like a rigid grid
-            const stagger = tp.role === 'halo' ? 0.06 : tp.digitIndex * 0.045;
-            const localT = Math.max(0, Math.min(1, (formT - stagger) / Math.max(0.2, 1 - stagger)));
+            const stagger = tp.role === 'halo' ? 0.05 : tp.digitIndex * 0.085;
+            const localT = Math.max(0, Math.min(1, (formT - stagger) / Math.max(0.24, 1 - stagger)));
             const localEased = localT * localT * (3 - 2 * localT);
             const parallaxFactor = tp.role === 'halo' ? 12 : tp.role === 'anchor' ? 5 : 6.5;
             const tx = tp.x + sx * parallaxFactor;
@@ -1075,9 +1165,16 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
             const dyM = ty - by;
             // Gentle perpendicular orbital arc mid-flight (zero at start and exact lock at arrival)
             const arcSign = i % 2 === 0 ? 1 : -1;
-            const arcWave = Math.sin(localEased * Math.PI) * (tp.role === 'halo' ? 0.06 : 0.16) * arcSign;
-            bx = bx + dxM * localEased - dyM * arcWave;
-            by = by + dyM * localEased + dxM * arcWave;
+            const arcWave = Math.sin(localEased * Math.PI) * (tp.role === 'halo' ? 0.06 : 0.18) * arcSign;
+            const nextX = bx + dxM * localEased - dyM * arcWave;
+            const nextY = by + dyM * localEased + dxM * arcWave;
+            if (isMorphing && tp.role !== 'halo') {
+              const morphStreak = Math.sin(localEased * Math.PI) * 0.22;
+              streakDx = (nextX - bx) * morphStreak;
+              streakDy = (nextY - by) * morphStreak;
+            }
+            bx = nextX;
+            by = nextY;
           }
 
           // Keep any actively spotlighted star cleanly inside the unobstructed open-sky band (never behind top/bottom HUD)
@@ -1161,6 +1258,78 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
             ctx.beginPath();
             ctx.moveTo(sxPos, syPos);
             ctx.lineTo(targetX, targetY);
+            ctx.stroke();
+          }
+        }
+
+        // 4A-3. Star-Gathering Numeral & Chapter-Motif Constellation Filaments during Chapter Intro
+        if (introTargets && transitEnv > 0.05) {
+          const isRosePrimary = tr.to === 'highlights' || tr.to === 'letter';
+          const primaryRgb = isRosePrimary ? '221,130,145' : '240,193,105';
+          const secondaryRgb = isRosePrimary ? '240,193,105' : '221,130,145';
+
+          // Soft ambient halo cradling the gathered star-numeral
+          const introGlow = ctx.createRadialGradient(midX, midY, 8, midX, midY, Math.min(W, H) * 0.34);
+          introGlow.addColorStop(0, `rgba(${primaryRgb},${(0.11 * transitEnv).toFixed(3)})`);
+          introGlow.addColorStop(0.55, `rgba(${secondaryRgb},${(0.045 * transitEnv).toFixed(3)})`);
+          introGlow.addColorStop(1, `rgba(${primaryRgb},0)`);
+          ctx.fillStyle = introGlow;
+          ctx.beginPath();
+          ctx.arc(midX, midY, Math.min(W, H) * 0.34, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Phase 1 sculpted numeral smooth Bezier trace (peaks around p = 0.24..0.46 as real stars gather onto it)
+          const glyphLineAlpha =
+            smoothStep((transitP - 0.14) / 0.16) * (1 - smoothStep((transitP - 0.44) / 0.14));
+          if (glyphLineAlpha > 0.02) {
+            if (introTargets.glyphPath && introTargets.glyphPath.pts.length > 2) {
+              const pts = introTargets.glyphPath.pts;
+              ctx.beginPath();
+              ctx.moveTo(pts[0][0], pts[0][1]);
+              for (let k = 1; k < pts.length; k++) {
+                ctx.lineTo(pts[k][0], pts[k][1]);
+              }
+              if (introTargets.glyphPath.closed) ctx.closePath();
+              ctx.lineWidth = 5;
+              ctx.strokeStyle = `rgba(${primaryRgb},${(0.18 * glyphLineAlpha).toFixed(3)})`;
+              ctx.stroke();
+              ctx.lineWidth = 1.45;
+              ctx.strokeStyle = `rgba(245,242,251,${(0.72 * glyphLineAlpha).toFixed(3)})`;
+              ctx.stroke();
+            } else if (introTargets.glyphEdges.length > 0) {
+              ctx.lineWidth = 3.2;
+              ctx.strokeStyle = `rgba(${primaryRgb},${(0.16 * glyphLineAlpha).toFixed(3)})`;
+              ctx.beginPath();
+              for (let i = 0; i < introTargets.glyphEdges.length; i++) {
+                const [a, bIdx] = introTargets.glyphEdges[i];
+                if (!starVisible[a] || !starVisible[bIdx]) continue;
+                ctx.moveTo(starPosX[a], starPosY[a]);
+                ctx.lineTo(starPosX[bIdx], starPosY[bIdx]);
+              }
+              ctx.stroke();
+              ctx.lineWidth = 1.15;
+              ctx.strokeStyle = `rgba(245,242,251,${(0.62 * glyphLineAlpha).toFixed(3)})`;
+              ctx.stroke();
+            }
+          }
+
+          // Phase 2 chapter-motif constellation filaments (peaks around p = 0.54..0.78)
+          const motifLineAlpha =
+            smoothStep((transitP - 0.46) / 0.16) * (1 - smoothStep((transitP - 0.76) / 0.16));
+          if (motifLineAlpha > 0.02 && introTargets.motifEdges.length > 0) {
+            ctx.lineWidth = 2.6;
+            ctx.strokeStyle = `rgba(${secondaryRgb},${(0.14 * motifLineAlpha).toFixed(3)})`;
+            ctx.beginPath();
+            for (let i = 0; i < introTargets.motifEdges.length; i++) {
+              const [a, bIdx] = introTargets.motifEdges[i];
+              if (!starVisible[a] || !starVisible[bIdx]) continue;
+              ctx.moveTo(starPosX[a], starPosY[a]);
+              ctx.lineTo(starPosX[bIdx], starPosY[bIdx]);
+            }
+            ctx.stroke();
+
+            ctx.lineWidth = 1.05;
+            ctx.strokeStyle = `rgba(${primaryRgb},${(0.55 * motifLineAlpha).toFixed(3)})`;
             ctx.stroke();
           }
         }
@@ -1264,15 +1433,100 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
           ctx.lineTo(ruleHalfW, baseY);
           ctx.stroke();
 
-          // Tiny vertical plumb ticks centered under each numeral on the baseline rule
-          ctx.strokeStyle = `rgba(240,193,105,${(0.32 * atlasAlpha).toFixed(3)})`;
-          ctx.lineWidth = 0.85;
-          for (let d = 0; d < 4; d++) {
-            const dx = b.startX + d * (b.digitW + b.gap) + b.digitW * 0.5 - b.cx;
+          // Tiny vertical plumb ticks + bespoke chapter filigree halos + engraved atlas labels for each digit (2 · 0 · 2 · 7)
+          for (let d = 0; d < b.digitCenters.length; d++) {
+            const dc = b.digitCenters[d];
+            const dx = dc.x - b.cx;
+            const dy = dc.y - b.cy;
+            const isRoseDigit = d === 1 || d === 3;
+            const digitRgb = isRoseDigit ? '221,130,145' : '240,193,105';
+
+            // Baseline plumb tick
+            ctx.strokeStyle = `rgba(${digitRgb},${(0.38 * atlasAlpha).toFixed(3)})`;
+            ctx.lineWidth = 0.85;
             ctx.beginPath();
             ctx.moveTo(dx, baseY - 3);
-            ctx.lineTo(dx, baseY + 4);
+            ctx.lineTo(dx, baseY + 5);
             ctx.stroke();
+
+            // Subtle per-digit astronomical chapter motif etched behind each numeral
+            ctx.save();
+            ctx.translate(dx, dy);
+            const mr = b.digitW * (isMobileView ? 0.56 : 0.62);
+            if (d === 0) {
+              // First '2' (Wrapped / Observatory): delicate orbital compass halo & cardinal ticks
+              ctx.strokeStyle = `rgba(240,193,105,${(0.16 * atlasAlpha).toFixed(3)})`;
+              ctx.lineWidth = 0.7;
+              ctx.beginPath();
+              ctx.arc(0, 0, mr, 0, Math.PI * 2);
+              ctx.stroke();
+              const sweepA = reduceMotion ? -0.6 : -0.6 + t * 0.25;
+              ctx.strokeStyle = `rgba(240,193,105,${(0.24 * atlasAlpha).toFixed(3)})`;
+              ctx.beginPath();
+              ctx.moveTo(0, 0);
+              ctx.lineTo(Math.cos(sweepA) * mr, Math.sin(sweepA) * mr);
+              ctx.stroke();
+            } else if (d === 1) {
+              // '0' (Highlights / Darkroom): 35mm viewfinder corner brackets
+              const bw = b.digitW * 0.58;
+              const bh = b.height * 0.56;
+              const corner = isMobileView ? 6 : 9;
+              ctx.strokeStyle = `rgba(221,130,145,${(0.24 * atlasAlpha).toFixed(3)})`;
+              ctx.lineWidth = 0.85;
+              ctx.beginPath();
+              // TL
+              ctx.moveTo(-bw, -bh + corner);
+              ctx.lineTo(-bw, -bh);
+              ctx.lineTo(-bw + corner, -bh);
+              // TR
+              ctx.moveTo(bw - corner, -bh);
+              ctx.lineTo(bw, -bh);
+              ctx.lineTo(bw, -bh + corner);
+              // BL
+              ctx.moveTo(-bw, bh - corner);
+              ctx.lineTo(-bw, bh);
+              ctx.lineTo(-bw + corner, bh);
+              // BR
+              ctx.moveTo(bw - corner, bh);
+              ctx.lineTo(bw, bh);
+              ctx.lineTo(bw, bh - corner);
+              ctx.stroke();
+            } else if (d === 2) {
+              // Second '2' (Bucket List / Garden): delicate botanical horizon dome arc + apex bud dot
+              ctx.strokeStyle = `rgba(240,193,105,${(0.2 * atlasAlpha).toFixed(3)})`;
+              ctx.lineWidth = 0.75;
+              ctx.beginPath();
+              ctx.arc(0, b.height * 0.48, b.digitW * 0.62, Math.PI * 1.12, Math.PI * 1.88);
+              ctx.stroke();
+              ctx.fillStyle = `rgba(240,193,105,${(0.45 * atlasAlpha).toFixed(3)})`;
+              ctx.beginPath();
+              ctx.arc(0, -b.height * 0.14, 1.6, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              // '7' (Song & Letter / Vinyl): subtle partial concentric vinyl groove arcs
+              ctx.strokeStyle = `rgba(221,130,145,${(0.18 * atlasAlpha).toFixed(3)})`;
+              ctx.lineWidth = 0.7;
+              for (const mult of [0.56, 0.74]) {
+                ctx.beginPath();
+                ctx.arc(0, 0, mr * mult, -Math.PI * 0.18, Math.PI * 0.68);
+                ctx.stroke();
+              }
+            }
+            ctx.restore();
+
+            // Crisp engraved atlas caption under baseline plumb tick
+            if (atlasAlpha > 0.35) {
+              const capAlpha = ((atlasAlpha - 0.35) / 0.65) * 0.52;
+              ctx.save();
+              ctx.font = isMobileView
+                ? '500 8px "JetBrains Mono", monospace'
+                : '500 9px "JetBrains Mono", monospace';
+              ctx.textAlign = 'center';
+              ctx.fillStyle = `rgba(245,242,251,${capAlpha.toFixed(3)})`;
+              const shortLabels = ['II', '0', 'II', 'VII'];
+              ctx.fillText(isMobileView ? shortLabels[d] : dc.label, dx, baseY + 17);
+              ctx.restore();
+            }
           }
           ctx.restore();
 
@@ -1290,51 +1544,73 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
             ctx.stroke();
           }
 
-          // Star-Atlas Geometric Triangulation Chords (subtle architectural truss)
-          if (c2027.trussEdges.length > 0) {
-            ctx.lineWidth = 0.55;
-            ctx.setLineDash([2, 4]);
-            ctx.strokeStyle = `rgba(245,242,251,${(0.13 * atlasAlpha).toFixed(3)})`;
-            ctx.beginPath();
-            for (let i = 0; i < c2027.trussEdges.length; i++) {
-              const [a, bIdx] = c2027.trussEdges[i];
-              if (!starVisible[a] || !starVisible[bIdx]) continue;
-              ctx.moveTo(starPosX[a], starPosY[a]);
-              ctx.lineTo(starPosX[bIdx], starPosY[bIdx]);
-            }
-            ctx.stroke();
-            ctx.setLineDash([]);
-          }
+          // Smooth Calligraphic Star-Atlas Curves for '2 0 2 7' (silk-smooth Bezier splines + dual starlight waves)
+          if (c2027.digitPaths.length > 0) {
+            const pulseHead = reduceMotion ? -1 : ((t * 0.26) % 1.45) - 0.2;
+            const pulseHead2 = reduceMotion ? -1 : 1.2 - ((t * 0.18) % 1.45);
+            const pathOffX = sx * 5;
+            const pathOffY = sy * 5;
 
-          // Primary '2 0 2 7' Constellation Spine Filaments + Traveling Starlight Pulse
-          if (c2027.edges.length > 0) {
-            const pulseHead = reduceMotion ? -1 : ((t * 0.24) % 1.4) - 0.2;
-            for (let i = 0; i < c2027.edges.length; i++) {
-              const [a, bIdx] = c2027.edges[i];
-              if (!starVisible[a] || !starVisible[bIdx]) continue;
-              const pa = c2027.points[a];
-              const pb = c2027.points[bIdx];
-              const segPos = pa && pb ? (pa.digitIndex + (pa.strokeT + pb.strokeT) * 0.5) / 4 : 0;
-              const pulseDist = Math.abs(segPos - pulseHead);
-              const pulseBoost = pulseHead >= 0 && pulseDist < 0.14 ? (1 - pulseDist / 0.14) * 0.48 : 0;
+            for (let d = 0; d < c2027.digitPaths.length; d++) {
+              const dp = c2027.digitPaths[d];
+              if (dp.pts.length < 2) continue;
+              // Fade each digit's luminous curve in sequentially as its stars arrive
+              const digitStagger = d * 0.085;
+              const digitArrived = smoothStep((formT - digitStagger - 0.18) / 0.56);
+              const digitAlpha = atlasAlpha * digitArrived;
+              if (digitAlpha <= 0.01) continue;
 
-              const colA = curStars[a]?.who === 'B' ? '221,130,145' : '240,193,105';
-              const colB = curStars[bIdx]?.who === 'B' ? '221,130,145' : '240,193,105';
-              const baseOp = (0.34 + pulseBoost) * atlasAlpha;
-              const grad = ctx.createLinearGradient(
-                starPosX[a],
-                starPosY[a],
-                starPosX[bIdx],
-                starPosY[bIdx]
-              );
-              grad.addColorStop(0, `rgba(${colA},${baseOp.toFixed(3)})`);
-              grad.addColorStop(1, `rgba(${colB},${baseOp.toFixed(3)})`);
-              ctx.strokeStyle = grad;
-              ctx.lineWidth = (isMobileView ? 0.85 : 1.0) + pulseBoost * 0.7;
+              const isRoseDigit = d === 1 || d === 3;
+              const primaryRgb = isRoseDigit ? '221,130,145' : '240,193,105';
+              const accentRgb = isRoseDigit ? '240,193,105' : '221,130,145';
+
+              // 1. Soft atmospheric calligraphy ribbon aura behind the curve
+              ctx.save();
+              ctx.lineCap = 'round';
+              ctx.lineJoin = 'round';
               ctx.beginPath();
-              ctx.moveTo(starPosX[a], starPosY[a]);
-              ctx.lineTo(starPosX[bIdx], starPosY[bIdx]);
+              ctx.moveTo(dp.pts[0][0] + pathOffX, dp.pts[0][1] + pathOffY);
+              for (let k = 1; k < dp.pts.length; k++) {
+                ctx.lineTo(dp.pts[k][0] + pathOffX, dp.pts[k][1] + pathOffY);
+              }
+              if (dp.closed) ctx.closePath();
+
+              ctx.strokeStyle = `rgba(${primaryRgb},${(0.14 * digitAlpha).toFixed(3)})`;
+              ctx.lineWidth = isMobileView ? 5.2 : 7.2;
               ctx.stroke();
+
+              // 2. Crisp star-atlas calligraphic curve
+              const grad = ctx.createLinearGradient(
+                dp.pts[0][0] + pathOffX,
+                b.startY + pathOffY,
+                dp.pts[dp.pts.length - 1][0] + pathOffX,
+                b.startY + b.height + pathOffY
+              );
+              grad.addColorStop(0, `rgba(${primaryRgb},${(0.68 * digitAlpha).toFixed(3)})`);
+              grad.addColorStop(0.55, `rgba(245,242,251,${(0.52 * digitAlpha).toFixed(3)})`);
+              grad.addColorStop(1, `rgba(${accentRgb},${(0.62 * digitAlpha).toFixed(3)})`);
+              ctx.strokeStyle = grad;
+              ctx.lineWidth = isMobileView ? 1.15 : 1.45;
+              ctx.stroke();
+
+              // 3. Traveling starlight pulse highlight gliding smoothly along each Bezier segment
+              for (let k = 0; k < dp.pts.length - 1; k++) {
+                const segU = (d + k / (dp.pts.length - 1)) / 4;
+                const dist1 = Math.abs(segU - pulseHead);
+                const dist2 = Math.abs(segU - pulseHead2);
+                const p1 = pulseHead >= 0 && dist1 < 0.11 ? (1 - dist1 / 0.11) : 0;
+                const p2 = pulseHead2 >= 0 && dist2 < 0.09 ? (1 - dist2 / 0.09) * 0.55 : 0;
+                const boost = Math.min(1, p1 + p2);
+                if (boost > 0.04) {
+                  ctx.strokeStyle = `rgba(245,242,251,${(boost * 0.82 * digitAlpha).toFixed(3)})`;
+                  ctx.lineWidth = (isMobileView ? 1.5 : 2.0) + boost * 1.1;
+                  ctx.beginPath();
+                  ctx.moveTo(dp.pts[k][0] + pathOffX, dp.pts[k][1] + pathOffY);
+                  ctx.lineTo(dp.pts[k + 1][0] + pathOffX, dp.pts[k + 1][1] + pathOffY);
+                  ctx.stroke();
+                }
+              }
+              ctx.restore();
             }
           }
         }
@@ -1414,6 +1690,7 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
 
           const twinkle = reduceMotion ? 0 : s.twinkleAmp * 0.55 * Math.sin(t * s.twinkleSpeed * 0.65 + s.twinklePhase);
           const gravBoost = starGravityBoost[i];
+          const introBoost = starIntroBoost[i];
           const formAlphaShift = isAnchor2027
             ? easedForm * 0.42
             : isRibbon2027
@@ -1426,13 +1703,21 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
               0.12,
               Math.min(
                 0.98,
-                s.peakAlpha + twinkle + shimmerBoost * 0.3 + formAlphaShift + tmFresh * 0.35 + gravBoost * 0.32
+                s.peakAlpha +
+                  twinkle +
+                  shimmerBoost * 0.3 +
+                  formAlphaShift +
+                  tmFresh * 0.35 +
+                  gravBoost * 0.32 +
+                  introBoost * 0.36
               )
             ) * bloom;
           const alpha = isThisSpotlit ? Math.min(1, rawAlpha + spotMix * 0.5) : rawAlpha * spotDim;
 
           // 3-tier pinpoint starlight sizing when formed into 2027 (prevents muddy bead-blurs!)
-          const cosmosR = s.r * (0.8 + tmFresh * 0.55 + gravBoost * 0.25) + (isThisSpotlit ? spotMix * 1.15 : 0);
+          const cosmosR =
+            s.r * (0.8 + tmFresh * 0.55 + gravBoost * 0.25 + introBoost * 0.36) +
+            (isThisSpotlit ? spotMix * 1.15 : 0);
           const target2027R = isAnchor2027
             ? (isMobileView ? 1.85 : 2.35) + (c2027Pt?.bayerLabel ? 0.55 : 0)
             : isRibbon2027
@@ -1447,17 +1732,18 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
           const px = starPosX[i];
           const py = starPosY[i];
 
-          // Luminous starlight motion-blur streak during celestial chapter slew
-          if (transitDeriv > 0.06) {
+          // Luminous starlight comet trails during star-gathering chapter intro OR 2027 constellation wave morph
+          if (transitDeriv > 0.04 || isMorphing) {
             const vx = px - starPrevX[i];
             const vy = py - starPrevY[i];
-            if (vx * vx + vy * vy > 2.5) {
+            if (vx * vx + vy * vy > 2.2) {
               const sGrad = ctx.createLinearGradient(starPrevX[i], starPrevY[i], px, py);
               const cRgb = s.who === 'A' ? '240,193,105' : '221,130,145';
+              const trailStrength = introBoost > 0.1 ? 0.85 : transitDeriv > 0.04 ? 0.68 * transitDeriv : 0.58;
               sGrad.addColorStop(0, `rgba(${cRgb},0)`);
-              sGrad.addColorStop(1, `rgba(${cRgb},${(alpha * 0.72 * transitDeriv).toFixed(3)})`);
+              sGrad.addColorStop(1, `rgba(${cRgb},${(alpha * trailStrength).toFixed(3)})`);
               ctx.strokeStyle = sGrad;
-              ctx.lineWidth = Math.max(0.85, rr * 0.85);
+              ctx.lineWidth = Math.max(0.85, rr * (introBoost > 0.1 ? 0.95 : 0.82));
               ctx.beginPath();
               ctx.moveTo(starPrevX[i], starPrevY[i]);
               ctx.lineTo(px, py);
@@ -1472,40 +1758,43 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
               ? 0.09 + (1 - easedForm) * 0.08
               : isAnchor2027 && easedForm > 0.25
               ? 0.24
-              : 0.16 + shimmerBoost * 0.2 + tmFresh * 0.25;
+              : 0.16 + shimmerBoost * 0.2 + tmFresh * 0.25 + introBoost * 0.14;
           const haloRadiusMult =
             isRibbon2027 && easedForm > 0.25
               ? 1.75
               : isAnchor2027 && easedForm > 0.25
               ? 2.85
-              : 2.15 + shimmerBoost * 0.9 + tmFresh * 1.4;
+              : 2.15 + shimmerBoost * 0.9 + tmFresh * 1.4 + introBoost * 0.55;
           ctx.globalAlpha = alpha * haloOpacityMult;
           ctx.beginPath();
           ctx.arc(px, py, rr * haloRadiusMult, 0, Math.PI * 2);
           ctx.fill();
 
-          // Crisp star core (bright moonlight center on 2027 primary anchor stars)
+          // Crisp star core (bright moonlight center on 2027 primary anchor stars & gathered intro anchors)
           ctx.globalAlpha = alpha;
           ctx.beginPath();
           ctx.arc(px, py, rr, 0, Math.PI * 2);
           ctx.fill();
-          if (isAnchor2027 && easedForm > 0.35) {
+          if ((isAnchor2027 && easedForm > 0.35) || introBoost > 0.65) {
             ctx.fillStyle = '#f5f2fb';
-            ctx.globalAlpha = alpha * easedForm * 0.88;
+            ctx.globalAlpha = alpha * (isAnchor2027 ? easedForm * 0.88 : introBoost * 0.82);
             ctx.beginPath();
             ctx.arc(px, py, Math.max(0.75, rr * 0.52), 0, Math.PI * 2);
             ctx.fill();
           }
 
-          // Four-point astronomical diffraction spikes on milestone stars & 2027 primary constellation anchors
+          // Four-point astronomical diffraction spikes on milestone stars, 2027 anchors & gathered numeral anchors
           const showAnchorFlare = isAnchor2027 && easedForm > 0.4;
-          if ((s.isSpecial || tmFresh > 0.55 || isThisSpotlit || showAnchorFlare) && bloom > 0.35) {
+          const showIntroFlare = introBoost > 0.72;
+          if ((s.isSpecial || tmFresh > 0.55 || isThisSpotlit || showAnchorFlare || showIntroFlare) && bloom > 0.35) {
             ctx.globalAlpha = 1;
             if (showAnchorFlare && !isThisSpotlit) {
               const anchorFlareScale = c2027Pt?.bayerLabel ? 1.55 : 1.05;
               const fSize = rr * anchorFlareScale;
               const fAlpha = Math.min(0.92, ((easedForm - 0.4) / 0.6) * (c2027Pt?.bayerLabel ? 0.9 : 0.62));
               drawFlare(ctx, px, py, fSize, fAlpha, s.color);
+            } else if (showIntroFlare && !isThisSpotlit) {
+              drawFlare(ctx, px, py, rr * 1.15, Math.min(0.85, introBoost * 0.85), s.color);
             } else if (!isRibbon2027 || easedForm < 0.35 || isThisSpotlit) {
               const flareSize = isThisSpotlit ? rr * (1.4 + spotMix * 0.85) : rr * 1.05;
               const flareAlpha = isThisSpotlit
@@ -1793,10 +2082,10 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
 
             <div className="mt-2 flex items-center justify-between font-mono-meta text-[10px] tracking-wide text-[#f5f2fb]/55 tabular-nums">
               <span className="text-[#f0c169]">
-                {CONFIG.couple.nameA} · {replayHud.countA}
+                {config.couple.nameA} · {replayHud.countA}
               </span>
               <span className="text-[#dd8291]">
-                {CONFIG.couple.nameB} · {replayHud.countB}
+                {config.couple.nameB} · {replayHud.countB}
               </span>
             </div>
           </div>

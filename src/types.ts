@@ -61,6 +61,13 @@ export interface FirstStar2027 {
   time: number;
 }
 
+export interface WishEntry {
+  id: string;
+  who: Identity;
+  text: string;
+  createdAt: number;
+}
+
 export interface OurSkyData {
   entries: StarEntry[];
   reasons: ReasonEntry[];
@@ -79,6 +86,7 @@ export interface OurSkyData {
   milestones: MilestoneItem[];
   bucketList: BucketItem[];
   firstStar2027: FirstStar2027 | null;
+  wishes: WishEntry[];
   source: 'live' | 'fallback';
   loaded: boolean;
 }

@@ -20,11 +20,13 @@ import type {
   OurSkyData,
   ReasonEntry,
   StarEntry,
+  WishEntry,
 } from '../types';
 import { seededRandom } from './skyMath';
 
 const LOCAL_BUCKET_KEY = 'oursky_capsule2027_bucketlist';
 const LOCAL_FIRST_STAR_KEY = 'oursky_capsule2027_firstStar2027';
+const LOCAL_WISHES_KEY = 'oursky_capsule2027_wishes';
 
 let appInstance: FirebaseApp | null = null;
 let dbInstance: Database | null = null;
@@ -45,7 +47,10 @@ function getDb(): Database | null {
 }
 
 /** Deterministic realistic 2026 fallback archive used only if Firebase is unreachable or empty */
-export function buildFallback2026Data(): Omit<OurSkyData, 'bucketList' | 'firstStar2027' | 'source' | 'loaded'> {
+export function buildFallback2026Data(): Omit<
+  OurSkyData,
+  'bucketList' | 'firstStar2027' | 'wishes' | 'source' | 'loaded'
+> {
   const entries: StarEntry[] = [];
   const startMs = new Date(2026, 0, 2, 21, 15).getTime();
   const endMs = new Date(2026, 11, 30, 23, 40).getTime();
@@ -214,11 +219,38 @@ function writeLocalFirstStar(star: FirstStar2027): void {
   }
 }
 
+function readLocalWishes(): WishEntry[] {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_WISHES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as WishEntry[];
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+function writeLocalWishes(items: WishEntry[]): void {
+  try {
+    window.localStorage.setItem(LOCAL_WISHES_KEY, JSON.stringify(items));
+  } catch {
+    // ignore
+  }
+}
+
 export interface OurSkyActions {
   toggleBucketItem: (item: BucketItem) => Promise<void>;
   addBucketItem: (text: string, addedBy: Identity) => Promise<void>;
   deleteBucketItem: (id: string) => Promise<void>;
-  lightFirstStar2027: (who: Identity, note: string) => Promise<FirstStar2027>;
+  addWish: (text: string, who: Identity) => Promise<void>;
+  deleteWish: (id: string) => Promise<void>;
+  lightFirstStar2027: (
+    who: Identity,
+    note: string,
+    alsoPushToMainSkyOverride?: boolean
+  ) => Promise<FirstStar2027>;
 }
 
 /**
@@ -237,6 +269,7 @@ export function subscribeOurSky(
     ...fallbackArchive,
     bucketList: readLocalBucketList(),
     firstStar2027: readLocalFirstStar(),
+    wishes: readLocalWishes(),
     source: 'fallback',
     loaded: false,
   };
@@ -244,6 +277,7 @@ export function subscribeOurSky(
   let liveEntriesLoaded = false;
   let liveEntriesHasData = false;
   let liveBucketConnected = false;
+  let liveWishesConnected = false;
   let seededRemoteBucket = false;
   const unsubs: Array<() => void> = [];
 
@@ -253,6 +287,7 @@ export function subscribeOurSky(
       entries: [...state.entries],
       reasons: [...state.reasons],
       bucketList: [...state.bucketList],
+      wishes: [...state.wishes],
     });
   };
 
@@ -463,6 +498,38 @@ export function subscribeOurSky(
           () => {}
         )
       );
+
+      // 9. New 2027 Capsule Namespace: capsule2027/wishes (shared midnight wishes for Inno & Yuki)
+      unsubs.push(
+        onValue(
+          ref(db, 'capsule2027/wishes'),
+          (snap) => {
+            liveWishesConnected = true;
+            const val = snap.val() as Record<string, Omit<WishEntry, 'id'>> | null;
+            if (val && Object.keys(val).length > 0) {
+              const list: WishEntry[] = Object.entries(val)
+                .map(([id, item]) => ({
+                  id,
+                  who: (item.who === 'B' ? 'B' : 'A') as Identity,
+                  text: item.text || '',
+                  createdAt: Number(item.createdAt) || 0,
+                }))
+                .filter((w) => w.text.trim().length > 0)
+                .sort((a, b) => a.createdAt - b.createdAt);
+              state.wishes = list;
+              writeLocalWishes(list);
+              emit();
+            } else if (!isDemoWriteGuard) {
+              state.wishes = [];
+              writeLocalWishes([]);
+              emit();
+            }
+          },
+          () => {
+            liveWishesConnected = false;
+          }
+        )
+      );
     } catch {
       state.loaded = true;
       state.source = 'fallback';
@@ -545,7 +612,51 @@ export function subscribeOurSky(
       }
     },
 
-    async lightFirstStar2027(who: Identity, note: string) {
+    async addWish(text: string, who: Identity) {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      const createdAt = Date.now();
+
+      if (db && liveWishesConnected && !isDemoWriteGuard) {
+        try {
+          const newRef = push(ref(db, 'capsule2027/wishes'));
+          await set(newRef, {
+            who,
+            text: trimmed,
+            createdAt,
+          });
+          return;
+        } catch {
+          // fall through to local save
+        }
+      }
+
+      const localWish: WishEntry = {
+        id: `local-wish-${createdAt}`,
+        who,
+        text: trimmed,
+        createdAt,
+      };
+      state.wishes = [...state.wishes, localWish];
+      writeLocalWishes(state.wishes);
+      emit();
+    },
+
+    async deleteWish(id: string) {
+      state.wishes = state.wishes.filter((w) => w.id !== id);
+      writeLocalWishes(state.wishes);
+      emit();
+
+      if (db && liveWishesConnected && !isDemoWriteGuard) {
+        try {
+          await remove(ref(db, `capsule2027/wishes/${id}`));
+        } catch {
+          // Local state already updated
+        }
+      }
+    },
+
+    async lightFirstStar2027(who: Identity, note: string, alsoPushToMainSkyOverride?: boolean) {
       const payload: FirstStar2027 = {
         who,
         note: note.trim(),
@@ -571,10 +682,15 @@ export function subscribeOurSky(
       }
       emit();
 
+      const shouldPushMain =
+        alsoPushToMainSkyOverride !== undefined
+          ? alsoPushToMainSkyOverride
+          : CONFIG.firebase.alsoPushToMainSky;
+
       if (db && !isDemoWriteGuard) {
         try {
           await set(ref(db, 'capsule2027/firstStar2027'), payload);
-          if (CONFIG.firebase.alsoPushToMainSky) {
+          if (shouldPushMain) {
             await set(push(ref(db, 'entries')), {
               who: payload.who,
               time: payload.time,

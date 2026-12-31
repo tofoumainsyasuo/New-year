@@ -1,4 +1,4 @@
-import type { CheerEntry, HabitItem, Identity, ReasonEntry, StarEntry } from '../types';
+import type { ChapterId, CheerEntry, HabitItem, Identity, ReasonEntry, StarEntry } from '../types';
 
 export const GOLD_RGB: [number, number, number] = [240, 193, 105];
 export const ROSE_RGB: [number, number, number] = [221, 130, 145];
@@ -465,11 +465,22 @@ export interface Constellation2027Point {
   bayerLabel?: string;
 }
 
+export interface Constellation2027DigitCenter {
+  x: number;
+  y: number;
+  radius: number;
+  digit: '2' | '0' | '7';
+  chapter: Exclude<ChapterId, 'hub'>;
+  label: string;
+}
+
 export interface Constellation2027Result {
   points: Constellation2027Point[];
   edges: Array<[number, number]>;
   trussEdges: Array<[number, number]>;
   haloEdges: Array<[number, number]>;
+  /** Smooth arc-length Bezier polylines (one per digit '2','0','2','7') for silk-smooth calligraphic rendering */
+  digitPaths: Array<{ closed: boolean; pts: Array<[number, number]> }>;
   bounds: {
     cx: number;
     cy: number;
@@ -479,7 +490,30 @@ export interface Constellation2027Result {
     startY: number;
     digitW: number;
     gap: number;
+    digitCenters: Constellation2027DigitCenter[];
   };
+}
+
+export interface ChapterIntroStarTarget {
+  participates: boolean;
+  isAnchor: boolean;
+  glyphX: number;
+  glyphY: number;
+  motifX: number;
+  motifY: number;
+  orderT: number;
+}
+
+export interface ChapterIntroTargets {
+  chapter: ChapterId;
+  centerX: number;
+  centerY: number;
+  glyphScale: number;
+  points: ChapterIntroStarTarget[];
+  glyphEdges: Array<[number, number]>;
+  motifEdges: Array<[number, number]>;
+  /** Smooth Bezier polyline of the gathered focal numeral */
+  glyphPath: { closed: boolean; pts: Array<[number, number]> } | null;
 }
 
 interface CubicSegment {
@@ -798,25 +832,41 @@ export function generateConstellation2027(
     startY: height / 2,
     digitW: 0,
     gap: 0,
+    digitCenters: [] as Constellation2027DigitCenter[],
   };
   if (count <= 0 || width <= 0 || height <= 0) {
-    return { points: [], edges: [], trussEdges: [], haloEdges: [], bounds: emptyBounds };
+    return { points: [], edges: [], trussEdges: [], haloEdges: [], digitPaths: [], bounds: emptyBounds };
   }
 
   const digits: Array<'2' | '0' | '7'> = ['2', '0', '2', '7'];
+  const digitMeta: Array<{ chapter: Exclude<ChapterId, 'hub'>; label: string }> = [
+    { chapter: 'wrapped', label: 'OBSERVATORY' },
+    { chapter: 'highlights', label: 'DARKROOM' },
+    { chapter: 'bucketlist', label: 'GARDEN' },
+    { chapter: 'letter', label: 'LETTER' },
+  ];
   const bayerLabels = ['α', 'β', 'γ', 'δ'];
   const specs = digits.map((d) => getEditorialDigitSpec(d));
   const tables = specs.map((spec) => buildArcLengthTable(spec.segments));
 
   const isMobile = width < 640;
   const totalWidth = isMobile ? Math.min(width * 0.88, 344) : Math.min(width * 0.68, 790);
-  const gap = totalWidth * (isMobile ? 0.056 : 0.064);
+  const gap = totalWidth * (isMobile ? 0.06 : 0.068);
   const digitW = (totalWidth - gap * 3) / 4;
   const digitH = Math.min(height * (isMobile ? 0.25 : 0.37), digitW * 1.56);
   const startX = (width - totalWidth) / 2;
-  const startY = (height - digitH) / 2 - (isMobile ? height * 0.025 : height * 0.03);
+  const startY = (height - digitH) / 2 - (isMobile ? height * 0.035 : height * 0.035);
   const cx = startX + totalWidth / 2;
   const cy = startY + digitH / 2;
+
+  const digitCenters: Constellation2027DigitCenter[] = digits.map((digit, dIdx) => ({
+    x: startX + dIdx * (digitW + gap) + digitW * 0.5,
+    y: startY + digitH * 0.5,
+    radius: Math.max(digitW, digitH) * 0.56,
+    digit,
+    chapter: digitMeta[dIdx].chapter,
+    label: digitMeta[dIdx].label,
+  }));
 
   const points: Constellation2027Point[] = [];
   const edges: Array<[number, number]> = [];
@@ -881,7 +931,23 @@ export function generateConstellation2027(
     cursor += 1;
   }
 
-  const strokeScale = isMobile ? digitW * 0.78 : digitW * 0.88;
+  const strokeScale = isMobile ? digitW * 0.34 : digitW * 0.42;
+
+  const digitPaths: Array<{ closed: boolean; pts: Array<[number, number]> }> = digits.map(
+    (_, dIdx) => {
+      const ox = startX + dIdx * (digitW + gap);
+      const table = tables[dIdx];
+      const spec = specs[dIdx];
+      const samples = 52;
+      const pts: Array<[number, number]> = [];
+      for (let s = 0; s <= samples; s++) {
+        const u = s / samples;
+        const sp = sampleAtNormalizedDist(table, u);
+        pts.push([clampX(ox + sp.x * digitW), clampY(startY + sp.y * digitH)]);
+      }
+      return { closed: spec.closed, pts };
+    }
+  );
 
   digits.forEach((_, dIdx) => {
     const n = ribbonAlloc[dIdx];
@@ -978,6 +1044,7 @@ export function generateConstellation2027(
     edges,
     trussEdges,
     haloEdges,
+    digitPaths,
     bounds: {
       cx,
       cy,
@@ -987,7 +1054,329 @@ export function generateConstellation2027(
       startY,
       digitW,
       gap,
+      digitCenters,
     },
+  };
+}
+
+/**
+ * Generates deterministic star-gathering choreography targets for chapter transitions:
+ * Phase 1 ('glyph'): A lush cluster of real sky stars sweeps in to sculpt the chapter's numeral ('2', '0', '2', '7')
+ * Phase 2 ('motif'): Those same gathered stars bloom/morph into a signature visual preview of what that chapter does:
+ *   - 'wrapped' (2): Polar astrolabe orbit & radar sweep
+ *   - 'highlights' (0): 35mm darkroom viewfinder frame & aperture iris
+ *   - 'bucketlist' (2): Rising botanical stem, leaves & blooming flower crown
+ *   - 'letter' (7): Concentric spinning vinyl grooves & diagonal gliding thread
+ *   - 'hub': 4-point celestial compass diamond returning to all four doors
+ */
+export function generateChapterIntroTargets(
+  chapter: ChapterId,
+  starCount: number,
+  width: number,
+  height: number
+): ChapterIntroTargets {
+  const cx = width / 2;
+  const cy = height / 2;
+  const isMobile = width < 640;
+  const glyphH = Math.min(height * (isMobile ? 0.3 : 0.34), isMobile ? 210 : 270);
+  const glyphW = glyphH * 0.66;
+  const motifR = Math.min(width, height) * (isMobile ? 0.32 : 0.27);
+
+  if (starCount <= 0 || width <= 0 || height <= 0) {
+    return {
+      chapter,
+      centerX: cx,
+      centerY: cy,
+      glyphScale: glyphH,
+      points: [],
+      glyphEdges: [],
+      motifEdges: [],
+      glyphPath: null,
+    };
+  }
+
+  const clampX = (x: number) => Math.max(12, Math.min(width - 12, x));
+  const clampY = (y: number) => Math.max(12, Math.min(height - 12, y));
+
+  const points: ChapterIntroStarTarget[] = Array.from({ length: starCount }, () => ({
+    participates: false,
+    isAnchor: false,
+    glyphX: cx,
+    glyphY: cy,
+    motifX: cx,
+    motifY: cy,
+    orderT: 0,
+  }));
+
+  // Choose an evenly distributed lush subset of stars (up to 112) so the gathered numeral & motif are unmistakable
+  const desiredGather = Math.min(starCount, chapter === 'hub' ? 56 : 112);
+  const pickedIndices: number[] = [];
+  if (desiredGather === starCount) {
+    for (let i = 0; i < starCount; i++) pickedIndices.push(i);
+  } else {
+    const stride = starCount / desiredGather;
+    for (let k = 0; k < desiredGather; k++) {
+      const idx = Math.min(starCount - 1, Math.floor(k * stride + seededRandom(k * 17 + 3) * (stride * 0.45)));
+      if (!points[idx].participates) {
+        points[idx].participates = true;
+        pickedIndices.push(idx);
+      }
+    }
+    // Fill any rounding shortfall
+    for (let i = 0; i < starCount && pickedIndices.length < desiredGather; i++) {
+      if (!points[i].participates) {
+        points[i].participates = true;
+        pickedIndices.push(i);
+      }
+    }
+  }
+
+  const n = pickedIndices.length;
+  const glyphEdges: Array<[number, number]> = [];
+  const motifEdges: Array<[number, number]> = [];
+  let glyphPath: { closed: boolean; pts: Array<[number, number]> } | null = null;
+
+  // 1. Compute Glyph Positions (Phase 1: Sculpted Single Numeral or Hub Compass)
+  const digitMap: Record<Exclude<ChapterId, 'hub'>, '2' | '0' | '7'> = {
+    wrapped: '2',
+    highlights: '0',
+    bucketlist: '2',
+    letter: '7',
+  };
+
+  if (chapter === 'hub') {
+    // 4-point celestial compass diamond returning cleanly to 2 · 0 · 2 · 7
+    const anchorCount = Math.min(8, n);
+    const diamondR = glyphH * 0.44;
+    for (let k = 0; k < n; k++) {
+      const idx = pickedIndices[k];
+      const u = k / Math.max(1, n);
+      const isAnchor = k < anchorCount;
+      const angle = (k / Math.max(1, isAnchor ? anchorCount : n - anchorCount)) * Math.PI * 2 - Math.PI / 2;
+      const r = isAnchor ? (k % 2 === 0 ? diamondR : diamondR * 0.46) : diamondR * (0.62 + seededRandom(k * 19 + 5) * 0.35);
+      points[idx].participates = true;
+      points[idx].isAnchor = isAnchor;
+      points[idx].glyphX = clampX(cx + Math.cos(angle) * r);
+      points[idx].glyphY = clampY(cy + Math.sin(angle) * r);
+      points[idx].orderT = u;
+      // Motif: 4 horizontal doors aligned across the horizon
+      const doorIdx = k % 4;
+      const doorSpread = Math.min(width * 0.68, 520);
+      const dx = cx - doorSpread / 2 + (doorIdx / 3) * doorSpread;
+      const jitterA = seededRandom(k * 23 + 11) * Math.PI * 2;
+      const jitterR = isAnchor ? 0 : 12 + seededRandom(k * 31 + 7) * 26;
+      points[idx].motifX = clampX(dx + Math.cos(jitterA) * jitterR);
+      points[idx].motifY = clampY(cy + Math.sin(jitterA) * jitterR * 0.65);
+    }
+    for (let a = 0; a < anchorCount; a++) {
+      glyphEdges.push([pickedIndices[a], pickedIndices[(a + 1) % anchorCount]]);
+    }
+    for (let a = 0; a < Math.min(3, anchorCount - 1); a++) {
+      motifEdges.push([pickedIndices[a], pickedIndices[a + 1]]);
+    }
+  } else {
+    const spec = getEditorialDigitSpec(digitMap[chapter]);
+    const table = buildArcLengthTable(spec.segments, 44);
+    const ox = cx - glyphW / 2;
+    const oy = cy - glyphH / 2 - (isMobile ? 22 : 26);
+    const anchorCount = Math.min(spec.anchorTs.length, n);
+    const strokeSpread = glyphW * 0.32;
+
+    const pathPts: Array<[number, number]> = [];
+    for (let s = 0; s <= 48; s++) {
+      const sp = sampleAtNormalizedDist(table, s / 48);
+      pathPts.push([clampX(ox + sp.x * glyphW), clampY(oy + sp.y * glyphH)]);
+    }
+    glyphPath = { closed: spec.closed, pts: pathPts };
+
+    // Assign anchors first for crisp constellation skeleton
+    for (let a = 0; a < anchorCount; a++) {
+      const idx = pickedIndices[a];
+      const u = spec.anchorTs[a];
+      const sp = sampleAtNormalizedDist(table, u);
+      points[idx].participates = true;
+      points[idx].isAnchor = true;
+      points[idx].glyphX = clampX(ox + sp.x * glyphW);
+      points[idx].glyphY = clampY(oy + sp.y * glyphH);
+      points[idx].orderT = u;
+    }
+
+    for (let a = 0; a < anchorCount - 1; a++) {
+      glyphEdges.push([pickedIndices[a], pickedIndices[a + 1]]);
+    }
+    if (spec.closed && anchorCount > 2) {
+      glyphEdges.push([pickedIndices[anchorCount - 1], pickedIndices[0]]);
+    }
+
+    // Assign calligraphic ribbon stardust along the numeral
+    const ribbonCount = n - anchorCount;
+    for (let r = 0; r < ribbonCount; r++) {
+      const idx = pickedIndices[anchorCount + r];
+      const u = spec.closed ? r / Math.max(1, ribbonCount) : (r + 0.5) / Math.max(1, ribbonCount);
+      const sp = sampleAtNormalizedDist(table, u);
+      const tri = seededRandom(r * 41 + 7) + seededRandom(r * 41 + 29) - 1;
+      const offset = tri * sp.weight * strokeSpread;
+      points[idx].participates = true;
+      points[idx].isAnchor = false;
+      points[idx].glyphX = clampX(ox + sp.x * glyphW + sp.nx * offset);
+      points[idx].glyphY = clampY(oy + sp.y * glyphH + sp.ny * offset);
+      points[idx].orderT = u;
+    }
+
+    // 2. Compute Tailored Chapter Motif Positions (Phase 2: What that page does!)
+    if (chapter === 'wrapped') {
+      // Polar astrolabe reticle & 2026 Celestial Fingerprint rings
+      for (let k = 0; k < n; k++) {
+        const idx = pickedIndices[k];
+        if (k < anchorCount) {
+          // Outer astrolabe compass ring
+          const ang = (k / anchorCount) * Math.PI * 2 - Math.PI / 2;
+          points[idx].motifX = clampX(cx + Math.cos(ang) * motifR);
+          points[idx].motifY = clampY(cy + Math.sin(ang) * motifR);
+        } else {
+          // Inner orbital rings + radial sweep arm
+          const local = k - anchorCount;
+          if (local < 12) {
+            const frac = (local + 1) / 12;
+            const sweepAng = -Math.PI * 0.25;
+            points[idx].motifX = clampX(cx + Math.cos(sweepAng) * motifR * frac);
+            points[idx].motifY = clampY(cy + Math.sin(sweepAng) * motifR * frac);
+          } else {
+            const ringFrac = local % 2 === 0 ? 0.64 : 0.36;
+            const ang = ((local - 12) / Math.max(1, ribbonCount - 12)) * Math.PI * 2;
+            points[idx].motifX = clampX(cx + Math.cos(ang) * motifR * ringFrac);
+            points[idx].motifY = clampY(cy + Math.sin(ang) * motifR * ringFrac);
+          }
+        }
+      }
+      for (let a = 0; a < anchorCount; a++) {
+        motifEdges.push([pickedIndices[a], pickedIndices[(a + 1) % anchorCount]]);
+      }
+    } else if (chapter === 'highlights') {
+      // 35mm darkroom viewfinder frame + inner camera aperture ring
+      const frameW = Math.min(width * 0.68, 420);
+      const frameH = frameW * 0.64;
+      const halfW = frameW / 2;
+      const halfH = frameH / 2;
+      const perimeterPoint = (t: number): [number, number] => {
+        const p = ((t % 1) + 1) % 1;
+        if (p < 0.25) return [cx - halfW + (p / 0.25) * frameW, cy - halfH];
+        if (p < 0.5) return [cx + halfW, cy - halfH + ((p - 0.25) / 0.25) * frameH];
+        if (p < 0.75) return [cx + halfW - ((p - 0.5) / 0.25) * frameW, cy + halfH];
+        return [cx - halfW, cy + halfH - ((p - 0.75) / 0.25) * frameH];
+      };
+      for (let k = 0; k < n; k++) {
+        const idx = pickedIndices[k];
+        if (k < anchorCount) {
+          const [fx, fy] = perimeterPoint(k / anchorCount);
+          points[idx].motifX = clampX(fx);
+          points[idx].motifY = clampY(fy);
+        } else {
+          const local = k - anchorCount;
+          if (local % 2 === 0) {
+            const [fx, fy] = perimeterPoint(local / Math.max(1, ribbonCount));
+            points[idx].motifX = clampX(fx);
+            points[idx].motifY = clampY(fy);
+          } else {
+            // Inner camera lens iris circle
+            const ang = (local / Math.max(1, ribbonCount)) * Math.PI * 2;
+            const irisR = Math.min(halfW, halfH) * 0.56;
+            points[idx].motifX = clampX(cx + Math.cos(ang) * irisR);
+            points[idx].motifY = clampY(cy + Math.sin(ang) * irisR);
+          }
+        }
+      }
+      for (let a = 0; a < anchorCount; a++) {
+        motifEdges.push([pickedIndices[a], pickedIndices[(a + 1) % anchorCount]]);
+      }
+    } else if (chapter === 'bucketlist') {
+      // Rising botanical horizon dome + central stem & twin curling leaves + bloom crown
+      const domeRx = Math.min(width * 0.38, 250);
+      const domeRy = motifR * 0.92;
+      const baseY = cy + motifR * 0.42;
+      for (let k = 0; k < n; k++) {
+        const idx = pickedIndices[k];
+        if (k < anchorCount) {
+          // Graceful arch dome over the garden
+          const frac = k / Math.max(1, anchorCount - 1);
+          const ang = Math.PI + frac * Math.PI;
+          points[idx].motifX = clampX(cx + Math.cos(ang) * domeRx);
+          points[idx].motifY = clampY(baseY + Math.sin(ang) * domeRy);
+        } else {
+          const local = k - anchorCount;
+          const frac = local / Math.max(1, ribbonCount - 1);
+          if (frac < 0.34) {
+            // Rising stem
+            const sf = frac / 0.34;
+            points[idx].motifX = clampX(cx + Math.sin(sf * Math.PI) * 5);
+            points[idx].motifY = clampY(baseY - sf * domeRy * 0.78);
+          } else if (frac < 0.66) {
+            // Left & right curling botanical leaves
+            const lf = (frac - 0.34) / 0.32;
+            const side = local % 2 === 0 ? 1 : -1;
+            const lx = cx + side * (14 + lf * domeRx * 0.34);
+            const ly = baseY - domeRy * 0.36 - Math.sin(lf * Math.PI) * 32;
+            points[idx].motifX = clampX(lx);
+            points[idx].motifY = clampY(ly);
+          } else {
+            // 5-petal starlight bloom crown at apex
+            const bf = (frac - 0.66) / 0.34;
+            const ang = bf * Math.PI * 2;
+            const petalR = 16 + 14 * Math.abs(Math.cos(ang * 2.5));
+            points[idx].motifX = clampX(cx + Math.cos(ang) * petalR);
+            points[idx].motifY = clampY(baseY - domeRy * 0.8 + Math.sin(ang) * petalR);
+          }
+        }
+      }
+      for (let a = 0; a < anchorCount - 1; a++) {
+        motifEdges.push([pickedIndices[a], pickedIndices[a + 1]]);
+      }
+    } else {
+      // 'letter' (7): Concentric spinning vinyl grooves + diagonal origami crane thread
+      for (let k = 0; k < n; k++) {
+        const idx = pickedIndices[k];
+        if (k < anchorCount) {
+          // Outer vinyl record platter perimeter
+          const ang = (k / anchorCount) * Math.PI * 2 - Math.PI / 2;
+          points[idx].motifX = clampX(cx + Math.cos(ang) * motifR);
+          points[idx].motifY = clampY(cy + Math.sin(ang) * motifR);
+        } else {
+          const local = k - anchorCount;
+          const frac = local / Math.max(1, ribbonCount - 1);
+          if (frac < 0.28) {
+            // Diagonal gliding crane / tonearm thread sweeping lower-left -> upper-right
+            const tf = frac / 0.28;
+            const spanX = motifR * 1.45;
+            const spanY = motifR * 0.86;
+            const tx = cx - spanX + tf * spanX * 2;
+            const ty = cy + spanY - tf * spanY * 2 - Math.sin(tf * Math.PI) * 24;
+            points[idx].motifX = clampX(tx);
+            points[idx].motifY = clampY(ty);
+          } else {
+            // Concentric spiral vinyl grooves
+            const gf = (frac - 0.28) / 0.72;
+            const grooveR = motifR * (0.34 + (local % 3) * 0.2);
+            const ang = gf * Math.PI * 4;
+            points[idx].motifX = clampX(cx + Math.cos(ang) * grooveR);
+            points[idx].motifY = clampY(cy + Math.sin(ang) * grooveR);
+          }
+        }
+      }
+      for (let a = 0; a < anchorCount; a++) {
+        motifEdges.push([pickedIndices[a], pickedIndices[(a + 1) % anchorCount]]);
+      }
+    }
+  }
+
+  return {
+    chapter,
+    centerX: cx,
+    centerY: cy,
+    glyphScale: glyphH,
+    points,
+    glyphEdges,
+    motifEdges,
+    glyphPath,
   };
 }
 

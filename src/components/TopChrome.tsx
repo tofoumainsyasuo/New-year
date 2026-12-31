@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CONFIG, nameFor } from '../config';
+import { useCapsuleConfig } from '../context/CapsuleConfigContext';
 import type { ChapterId, Identity } from '../types';
 
 interface TopChromeProps {
@@ -8,6 +8,7 @@ interface TopChromeProps {
   soundEnabled: boolean;
   dataSource: 'live' | 'fallback';
   isReplaying: boolean;
+  isLockedCountdown?: boolean;
   onNavigate: (chapter: ChapterId) => void;
   onReplaySky: () => void;
   onExportSky: () => void;
@@ -28,12 +29,14 @@ export const TopChrome: React.FC<TopChromeProps> = ({
   soundEnabled,
   dataSource,
   isReplaying,
+  isLockedCountdown = false,
   onNavigate,
   onReplaySky,
   onExportSky,
   onOpenIdentityModal,
   onToggleSound,
 }) => {
+  const { nameFor } = useCapsuleConfig();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const btnRef = useRef<HTMLButtonElement | null>(null);
@@ -73,7 +76,7 @@ export const TopChrome: React.FC<TopChromeProps> = ({
           isReplaying ? 'opacity-25 pointer-events-none' : 'opacity-100'
         }`}
       >
-        {activeChapter !== 'hub' && (
+        {!isLockedCountdown && activeChapter !== 'hub' && (
           <>
             <button
               type="button"
@@ -143,32 +146,36 @@ export const TopChrome: React.FC<TopChromeProps> = ({
             : 'opacity-0 -translate-y-1.5 pointer-events-none'
         }`}
       >
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            setMenuOpen(false);
-            onReplaySky();
-          }}
-          className="flex w-full min-h-[40px] items-center justify-between rounded-xl px-3 py-2 text-left text-sm text-[#f5f2fb]/90 hover:bg-[#f5f2fb]/[0.07] transition-colors cursor-pointer"
-        >
-          <span>Replay 2026 sky</span>
-          <span className="text-xs text-[#f0c169]" aria-hidden="true">
-            &#10022;
-          </span>
-        </button>
+        {!isLockedCountdown && (
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                onReplaySky();
+              }}
+              className="flex w-full min-h-[40px] items-center justify-between rounded-xl px-3 py-2 text-left text-sm text-[#f5f2fb]/90 hover:bg-[#f5f2fb]/[0.07] transition-colors cursor-pointer"
+            >
+              <span>Replay 2026 sky</span>
+              <span className="text-xs text-[#f0c169]" aria-hidden="true">
+                &#10022;
+              </span>
+            </button>
 
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            setMenuOpen(false);
-            onExportSky();
-          }}
-          className="flex w-full min-h-[40px] items-center justify-between rounded-xl px-3 py-2 text-left text-sm text-[#f5f2fb]/90 hover:bg-[#f5f2fb]/[0.07] transition-colors cursor-pointer"
-        >
-          <span>Save 2026 sky as PNG</span>
-        </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                onExportSky();
+              }}
+              className="flex w-full min-h-[40px] items-center justify-between rounded-xl px-3 py-2 text-left text-sm text-[#f5f2fb]/90 hover:bg-[#f5f2fb]/[0.07] transition-colors cursor-pointer"
+            >
+              <span>Save 2026 sky as PNG</span>
+            </button>
+          </>
+        )}
 
         <button
           type="button"
@@ -232,6 +239,7 @@ export const IdentityModal: React.FC<IdentityModalProps> = ({
   onSelect,
   onClose,
 }) => {
+  const { config } = useCapsuleConfig();
   if (!open) return null;
 
   return (
@@ -274,14 +282,14 @@ export const IdentityModal: React.FC<IdentityModalProps> = ({
             onClick={() => onSelect('A')}
             className="min-h-[54px] rounded-2xl border border-[#f5f2fb]/14 bg-[#f5f2fb]/[0.05] px-4 py-3 text-base font-semibold text-[#f0c169] transition-all hover:border-[#f0c169]/45 hover:bg-[#f0c169]/10 active:scale-[0.98] cursor-pointer"
           >
-            {CONFIG.couple.nameA}
+            {config.couple.nameA}
           </button>
           <button
             type="button"
             onClick={() => onSelect('B')}
             className="min-h-[54px] rounded-2xl border border-[#f5f2fb]/14 bg-[#f5f2fb]/[0.05] px-4 py-3 text-base font-semibold text-[#dd8291] transition-all hover:border-[#dd8291]/45 hover:bg-[#dd8291]/10 active:scale-[0.98] cursor-pointer"
           >
-            {CONFIG.couple.nameB}
+            {config.couple.nameB}
           </button>
         </div>
       </div>

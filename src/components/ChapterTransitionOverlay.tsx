@@ -14,35 +14,40 @@ interface ChapterTransitionOverlayProps {
 
 const CHAPTER_META: Record<
   ChapterId,
-  { numeral: string; eyebrow: string; accent: string; secondary: string }
+  { numeral: string; eyebrow: string; subtitle: string; accent: string; secondary: string }
 > = {
   wrapped: {
     numeral: '2',
     eyebrow: 'CHAPTER 2 · 2026 OBSERVATORY',
+    subtitle: 'Every night of 2026 mapped in starlight',
     accent: '#f0c169',
     secondary: '#dd8291',
   },
   highlights: {
     numeral: '0',
     eyebrow: 'CHAPTER 0 · DARKROOM ARCHIVE',
+    subtitle: '35mm frames & favorite moments',
     accent: '#dd8291',
     secondary: '#f0c169',
   },
   bucketlist: {
     numeral: '2',
     eyebrow: 'CHAPTER 2 · 2027 GARDEN',
+    subtitle: 'Shared wishes & plans to grow together',
     accent: '#f0c169',
     secondary: '#dd8291',
   },
   letter: {
     numeral: '7',
     eyebrow: 'CHAPTER 7 · SONG & LETTER',
+    subtitle: 'Press play, unseal the letter & make a wish',
     accent: '#dd8291',
     secondary: '#f0c169',
   },
   hub: {
     numeral: '2 · 0 · 2 · 7',
     eyebrow: 'OUR SKY · FOUR CHAPTERS',
+    subtitle: 'Returning to all four doors',
     accent: '#f5f2fb',
     secondary: '#f0c169',
   },
@@ -69,14 +74,14 @@ export const ChapterTransitionOverlay: React.FC<ChapterTransitionOverlayProps> =
       aria-hidden="true"
       className="fixed inset-0 z-40 pointer-events-none overflow-hidden select-none"
     >
-      {/* Translucent cosmos veil with soft aperture cutout so SkyCanvas streaks shine through */}
+      {/* Translucent cosmos veil with crystal-clear central aperture so gathered stars & comet trails shine brilliantly */}
       <div
         className="transit-veil absolute inset-0"
         style={{
           background:
             transit.to === 'highlights'
-              ? 'radial-gradient(ellipse 74% 48% at 50% 50%, rgba(10, 7, 22, 0.36) 0%, rgba(5, 4, 13, 0.78) 100%)'
-              : 'radial-gradient(circle at 50% 50%, rgba(16, 12, 38, 0.42) 0%, rgba(5, 4, 13, 0.74) 76%)',
+              ? 'radial-gradient(ellipse 74% 52% at 50% 50%, rgba(8, 6, 20, 0.22) 0%, rgba(5, 4, 13, 0.72) 100%)'
+              : 'radial-gradient(circle at 50% 50%, rgba(12, 9, 30, 0.24) 0%, rgba(5, 4, 13, 0.68) 78%)',
         }}
       />
 
@@ -345,34 +350,34 @@ export const ChapterTransitionOverlay: React.FC<ChapterTransitionOverlayProps> =
         </div>
       )}
 
-      {/* ---------- Focal Center Numeral & Chapter Eyebrow ---------- */}
+      {/* ---------- Focal Center Numeral Watermark & Page-Purpose Intro Caption ---------- */}
       <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
         <div
           className={`transit-emblem flex flex-col items-center ${
-            transit.to === 'bucketlist' ? '-translate-y-4' : ''
+            transit.to === 'bucketlist' ? 'translate-y-2' : 'translate-y-12 sm:translate-y-14'
           }`}
         >
           <span
             className={`font-serif-display italic font-medium leading-none ${
               transit.to === 'hub'
-                ? 'text-3xl sm:text-4xl tracking-[0.2em] text-[#f5f2fb]'
-                : 'text-7xl sm:text-8xl tracking-[-0.03em]'
+                ? 'text-2xl sm:text-3xl tracking-[0.24em] text-[#f5f2fb]/80'
+                : 'text-5xl sm:text-6xl tracking-[-0.03em] opacity-40'
             }`}
             style={{
               color: meta.accent,
-              textShadow: `0 0 36px ${meta.accent}55`,
+              textShadow: `0 0 32px ${meta.accent}44`,
             }}
           >
             {meta.numeral}
           </span>
-          <div className="mt-3 flex items-center gap-2.5">
+          <div className="mt-2.5 flex items-center gap-2.5">
             <span
               className="h-px w-7"
               style={{
                 background: `linear-gradient(90deg, transparent, ${meta.accent})`,
               }}
             />
-            <span className="font-mono-meta text-[10px] sm:text-[11px] uppercase tracking-[0.22em] text-[#f5f2fb]/90 whitespace-nowrap">
+            <span className="font-mono-meta text-[10px] sm:text-[11px] uppercase tracking-[0.22em] text-[#f5f2fb]/95 whitespace-nowrap">
               {meta.eyebrow}
             </span>
             <span
@@ -382,6 +387,9 @@ export const ChapterTransitionOverlay: React.FC<ChapterTransitionOverlayProps> =
               }}
             />
           </div>
+          <p className="mt-1.5 font-serif-display italic text-sm sm:text-base text-[#f5f2fb]/82 max-w-xs">
+            {meta.subtitle}
+          </p>
         </div>
       </div>
     </div>

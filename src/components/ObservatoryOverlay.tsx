@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CONFIG, nameFor } from '../config';
-import type { StarEntry } from '../types';
+import { useCapsuleConfig } from '../context/CapsuleConfigContext';
+import type { ChapterId, StarEntry } from '../types';
 import {
   computeActiveTimelineBounds,
   computeSpotlightMoments,
@@ -9,6 +9,18 @@ import {
 } from '../utils/skyMath';
 import { soundEngine } from '../utils/soundEngine';
 
+const CONSTELLATION_DOORS: Array<{
+  id: Exclude<ChapterId, 'hub'>;
+  digit: string;
+  title: string;
+  accent: string;
+}> = [
+  { id: 'wrapped', digit: '2', title: 'Wrapped', accent: '#f0c169' },
+  { id: 'highlights', digit: '0', title: 'Highlights', accent: '#dd8291' },
+  { id: 'bucketlist', digit: '2', title: 'Wishes', accent: '#f0c169' },
+  { id: 'letter', digit: '7', title: 'Letter', accent: '#dd8291' },
+];
+
 interface ObservatoryOverlayProps {
   open: boolean;
   initialMode: 'timemachine' | '2027';
@@ -16,6 +28,7 @@ interface ObservatoryOverlayProps {
   onSetTimeMachineDate: (ts: number | null) => void;
   onSetFormation: (mode: 'cosmos' | '2027') => void;
   onSetSpotlightStar: (starId: string | null) => void;
+  onSelectChapter?: (chapter: ChapterId) => void;
   onExportSky: () => void;
   onClose: () => void;
 }
@@ -27,9 +40,11 @@ export const ObservatoryOverlay: React.FC<ObservatoryOverlayProps> = ({
   onSetTimeMachineDate,
   onSetFormation,
   onSetSpotlightStar,
+  onSelectChapter,
   onExportSky,
   onClose,
 }) => {
+  const { config, nameFor } = useCapsuleConfig();
   const sortedEntries = useMemo(() => [...entries].sort((a, b) => a.time - b.time), [entries]);
 
   // Start cleanly in the month stars actually began instead of empty earlier months
@@ -511,6 +526,36 @@ export const ObservatoryOverlay: React.FC<ObservatoryOverlayProps> = ({
 
         {/* Precision Instrument Deck */}
         <div className="pointer-events-auto rounded-2xl glass-menu px-4 py-3.5 sm:px-5 sm:py-4 animate-stage-enter">
+          {/* Interactive 2 · 0 · 2 · 7 Chapter Portal Bar while aligned in 2027 */}
+          {formation2027 && onSelectChapter && (
+            <div
+              data-testid="constellation-chapter-bar"
+              className="mb-3 pb-3 border-b border-[#f5f2fb]/[0.08] grid grid-cols-4 gap-1.5 sm:gap-2"
+            >
+              {CONSTELLATION_DOORS.map((door) => (
+                <button
+                  key={door.id}
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onSelectChapter(door.id);
+                  }}
+                  className="group min-h-[44px] rounded-xl border border-[#f5f2fb]/10 bg-[#080614]/55 px-2 py-1.5 text-center transition-all hover:border-[#f0c169]/45 hover:bg-[#130e2c]/80 cursor-pointer"
+                >
+                  <div
+                    className="font-serif-display italic text-lg leading-none font-semibold"
+                    style={{ color: door.accent }}
+                  >
+                    {door.digit}
+                  </div>
+                  <div className="mt-1 font-mono-meta text-[9px] uppercase tracking-[0.12em] text-[#f5f2fb]/65 group-hover:text-[#f5f2fb]">
+                    {door.title}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Scrubbable Active-Month Timeline + Interactive Spotlight Diamond Pips */}
           <div className="flex items-center gap-3">
             <button
@@ -620,10 +665,10 @@ export const ObservatoryOverlay: React.FC<ObservatoryOverlayProps> = ({
           <div className="mt-3 pt-2.5 border-t border-[#f5f2fb]/[0.08] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 font-mono-meta text-[10px] tabular-nums">
               <span className="text-[#f0c169]">
-                {CONFIG.couple.nameA} {countA}
+                {config.couple.nameA} {countA}
               </span>
               <span className="text-[#dd8291]">
-                {CONFIG.couple.nameB} {countB}
+                {config.couple.nameB} {countB}
               </span>
               {spotlights.length > 0 && !formation2027 && (
                 <div className="ml-1 inline-flex items-center gap-1 border-l border-[#f5f2fb]/12 pl-2.5">
