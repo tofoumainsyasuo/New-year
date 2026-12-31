@@ -1,0 +1,18 @@
+OUR SKY — 2027 CAPSULE GITHUB UPLOAD CHECKLIST
+==============================================
+
+1. Replace src/config.ts in your repository with the downloaded config.ts file.
+2. Upload your personal photos, covers, and MP3 to these exact repository paths:
+
+   - public/assets/covers/1.jpg  (Soundtrack #1 Cover)  [previewed from https___images.genius.com_7553d275e42a1a245ed73401d23d1eab.1000x1000x1.png]
+   - public/assets/covers/2.jpg  (Soundtrack #2 Cover)  [previewed from https___images.genius.com_ce613b57fbf19f74708bdda27c8026bc.1000x1000x1.jpg]
+   - public/assets/covers/3.jpg  (Soundtrack #3 Cover)  [previewed from https___images.genius.com_c625cd9f79fcdf74f65534ac02295143.1000x1000x1.jpg]
+   - public/assets/photos/3.jpg  (Highlight Frame #1)  [previewed from Screenshot_20261118_152747_Instagram.jpg]
+   - public/assets/photos/4.jpg  (Highlight Frame #2)  [previewed from IMG_20261111_235722_453.jpg]
+   - public/assets/photos/2.jpg  (Highlight Frame #3)  [previewed from IMG_20260926_211633_523.jpg]
+   - public/assets/photos/1.jpg  (Highlight Frame #4)  [previewed from IMG_20261215_130308_718.jpg]
+   - public/assets/photos/5.jpg  (Highlight Frame #5)  [previewed from IMG_20261231_214934_347.jpg]
+   - public/assets/photos/6.jpg  (Highlight Frame #6)  [previewed from Screenshot_20261231_215105_Instagram.jpg]
+   - public/assets/audio/song.mp3  (Vinyl Record MP3)  [previewed from Heart To Heart.mp3]
+
+3. Commit & push to GitHub, then enable GitHub Pages (Source: GitHub Actions).
