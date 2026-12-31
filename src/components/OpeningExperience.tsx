@@ -293,7 +293,7 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
           </div>
 
           <p className="mt-6 text-sm text-[#f5f2fb]/60 leading-relaxed max-w-[34ch] mx-auto">
-            An archive of 2026 and what waits on the other side of midnight. It opens automatically at 12:00&nbsp;AM.
+            To what went by and what's to come, and since I know you're nosy, you can't open it till midnight :&gt;
           </p>
 
           <div className="mt-5 inline-flex items-center gap-2 font-mono-meta text-[10px] uppercase tracking-[0.22em] text-[#f0c169]/65">
