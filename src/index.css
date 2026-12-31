@@ -1,0 +1,703 @@
+@import "tailwindcss";
+
+:root {
+  --void: #05040d;
+  --deep: #100c26;
+  --horizon: #241f45;
+  --gold: #f0c169;
+  --rose: #dd8291;
+  --moonlight: #f5f2fb;
+  --dim: rgba(245, 242, 251, 0.55);
+  --glass-border: rgba(245, 242, 251, 0.12);
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--void);
+    color: var(--moonlight);
+  }
+
+  body {
+    min-height: 100vh;
+    min-height: 100svh;
+    margin: 0;
+    background:
+      radial-gradient(ellipse at 18% -10%, rgba(36, 31, 69, 0.85), transparent 56%),
+      radial-gradient(ellipse at 88% 108%, rgba(36, 31, 69, 0.72), transparent 52%),
+      linear-gradient(180deg, var(--deep), var(--void) 74%);
+    color: var(--moonlight);
+    font-family: 'Manrope', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+    color: inherit;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.font-serif-display {
+  font-family: 'Fraunces', serif;
+  text-wrap: balance;
+}
+
+.font-mono-meta {
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Fixed Layered Atmospheric Stack ---------- */
+.nebula {
+  position: fixed;
+  width: 56vmax;
+  height: 56vmax;
+  border-radius: 50%;
+  filter: blur(92px);
+  mix-blend-mode: screen;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition: opacity 1.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#nebulaA {
+  top: -18vmax;
+  right: -16vmax;
+  background: radial-gradient(circle, var(--gold) 0%, rgba(240, 193, 105, 0.32) 32%, transparent 70%);
+  opacity: 0.11;
+  animation: driftA 90s ease-in-out infinite;
+  z-index: 1;
+}
+
+#nebulaB {
+  bottom: -20vmax;
+  left: -18vmax;
+  background: radial-gradient(circle, var(--rose) 0%, rgba(221, 130, 145, 0.32) 32%, transparent 70%);
+  opacity: 0.11;
+  animation: driftB 104s ease-in-out infinite;
+  z-index: 1;
+}
+
+#nebulaC {
+  width: 130vmax;
+  height: 36vmax;
+  left: -15vmax;
+  top: 4vh;
+  background: radial-gradient(ellipse, rgba(200, 190, 235, 0.42) 0%, rgba(160, 150, 200, 0.12) 45%, transparent 76%);
+  filter: blur(84px);
+  opacity: 0.055;
+  transform: rotate(-13deg);
+  animation: driftC 120s ease-in-out infinite;
+  z-index: 1;
+}
+
+@keyframes driftA {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-2.5%, 3%) scale(1.04); }
+}
+
+@keyframes driftB {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(3%, -2.5%) scale(1.04); }
+}
+
+@keyframes driftC {
+  0%, 100% { transform: rotate(-13deg) translateY(0); }
+  50% { transform: rotate(-13deg) translateY(1.5%); }
+}
+
+.sky-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 2;
+}
+
+.grain-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0.032;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 140px 140px;
+}
+
+.vignette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: radial-gradient(ellipse 88% 78% at 65% 32%, transparent 38%, rgba(5, 4, 13, 0.62) 100%);
+}
+
+.top-scrim {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 84px;
+  background: linear-gradient(to bottom, rgba(5, 4, 13, 0.88), transparent);
+  pointer-events: none;
+  z-index: 15;
+}
+
+/* ---------- Architectural Dual-Layer Glass Cards (OurSky Continuity, Elevated) ---------- */
+.glass-card {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, rgba(14, 11, 32, 0.72), rgba(10, 8, 24, 0.76)) padding-box,
+    linear-gradient(145deg, rgba(245, 242, 251, 0.22), rgba(245, 242, 251, 0.04) 44%, rgba(245, 242, 251, 0.12)) border-box;
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  box-shadow:
+    0 14px 36px rgba(3, 2, 10, 0.52),
+    0 2px 8px rgba(3, 2, 10, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.glass-card-luminous {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(160deg, rgba(17, 13, 38, 0.84), rgba(9, 7, 22, 0.88)) padding-box,
+    linear-gradient(135deg, rgba(240, 193, 105, 0.42), rgba(245, 242, 251, 0.09) 48%, rgba(221, 130, 145, 0.38)) border-box;
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  box-shadow:
+    0 20px 52px rgba(3, 2, 10, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.glass-menu {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(rgba(13, 10, 30, 0.95), rgba(11, 8, 25, 0.96)) padding-box,
+    linear-gradient(160deg, rgba(245, 242, 251, 0.24), rgba(245, 242, 251, 0.05) 45%, rgba(245, 242, 251, 0.14)) border-box;
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  box-shadow:
+    0 20px 56px rgba(0, 0, 0, 0.62),
+    0 3px 10px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.glass-pill {
+  border: 1px solid var(--glass-border);
+  background: rgba(13, 10, 30, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 4px 16px rgba(3, 2, 10, 0.4);
+}
+
+/* ---------- Composer Hairline Accent (OurSky signature, restrained) ---------- */
+.composer-gold {
+  border-color: rgba(240, 193, 105, 0.34);
+  box-shadow:
+    0 14px 38px rgba(3, 2, 10, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 0 0 1px rgba(240, 193, 105, 0.1);
+}
+
+.composer-rose {
+  border-color: rgba(221, 130, 145, 0.34);
+  box-shadow:
+    0 14px 38px rgba(3, 2, 10, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 0 0 1px rgba(221, 130, 145, 0.1);
+}
+
+/* ---------- Calm Precision Transitions (Zero Bounce) ---------- */
+@keyframes stageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-stage-enter {
+  animation: stageEnter 0.56s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ---------- Restrained Signature SVG Motifs ---------- */
+/* Subtle poise instead of constant cartoony flapping/swaying */
+.crane-wing {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.group:hover .crane-wing {
+  animation: wingSubtle 1.8s cubic-bezier(0.37, 0, 0.63, 1) 1;
+}
+
+@keyframes wingSubtle {
+  0%, 100% { transform: scaleY(1); }
+  45% { transform: scaleY(0.84); }
+}
+
+.plant-svg {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: filter 0.6s ease, transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.plant-svg.stage-up {
+  animation: stageIlluminate 0.9s cubic-bezier(0.16, 1, 0.3, 1) 1;
+}
+
+@keyframes stageIlluminate {
+  0% { filter: drop-shadow(0 0 0 transparent); }
+  35% { filter: drop-shadow(0 0 10px currentColor); }
+  100% { filter: drop-shadow(0 0 0 transparent); }
+}
+
+/* ---------- 3D Polaroid Deck ---------- */
+.perspective-1200 {
+  perspective: 1200px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+/* ---------- Editorial Stationery Unfold (Zero Overshoot) ---------- */
+.origami-sheet {
+  transform-origin: 50% 0%;
+  transition: transform 0.62s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.45s ease;
+}
+
+.origami-folded {
+  transform: translateY(14px) scaleY(0.92) rotateX(-8deg);
+  opacity: 0;
+}
+
+.origami-unfolded {
+  transform: translateY(0) scaleY(1) rotateX(0deg);
+  opacity: 1;
+}
+
+/* ---------- Audiophile Matte Vinyl Turntable ---------- */
+.vinyl-disc {
+  background:
+    radial-gradient(circle at 50% 50%, #151224 0%, #07060d 27%, #110e1d 28%, #06050c 36%, #120f1f 37%, #06050c 45%, #120f1f 46%, #05040a 56%, #110e1d 57%, #06050c 67%, #120f1f 68%, #05040a 80%, #131022 81%, #080710 94%, rgba(245, 242, 251, 0.14) 99%, transparent 100%);
+  box-shadow:
+    0 18px 42px rgba(2, 2, 8, 0.78),
+    inset 0 0 0 1px rgba(245, 242, 251, 0.1);
+}
+
+.vinyl-sheen {
+  background: conic-gradient(
+    from 32deg,
+    transparent 0deg,
+    rgba(245, 242, 251, 0.09) 24deg,
+    transparent 52deg,
+    transparent 184deg,
+    rgba(240, 193, 105, 0.06) 210deg,
+    transparent 240deg,
+    transparent 360deg
+  );
+}
+
+@keyframes vinylSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.vinyl-spinning {
+  animation: vinylSpin 11s linear infinite;
+}
+
+.vinyl-paused {
+  animation: vinylSpin 11s linear infinite;
+  animation-play-state: paused;
+}
+
+.group:hover .vinyl-hover-spin {
+  animation: vinylSpin 14s linear infinite;
+}
+
+/* ---------- Checkmark Stroke Draw ---------- */
+@keyframes checkDraw {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+.check-stroke-animate {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: checkDraw 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ---------- Scrollbar Subtlety ---------- */
+.thin-scroll::-webkit-scrollbar {
+  height: 5px;
+  width: 5px;
+}
+
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(245, 242, 251, 0.14);
+  border-radius: 999px;
+}
+
+/* ---------- Stationery Paper Crease, Editorial Dropcap & Matte Plinth ---------- */
+.paper-crease {
+  background-image:
+    linear-gradient(
+      180deg,
+      transparent 49.5%,
+      rgba(5, 4, 13, 0.24) 50%,
+      rgba(245, 242, 251, 0.04) 50.5%,
+      transparent 51.5%
+    );
+}
+
+.letter-dropcap::first-letter {
+  font-family: 'Fraunces', serif;
+  font-style: italic;
+  font-weight: 500;
+  font-size: 3rem;
+  line-height: 0.84;
+  float: left;
+  padding-right: 0.55rem;
+  padding-top: 0.22rem;
+  color: var(--gold);
+}
+
+.vinyl-plinth {
+  background:
+    linear-gradient(155deg, rgba(19, 16, 36, 0.94), rgba(9, 7, 20, 0.98));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 -8px 20px rgba(3, 2, 10, 0.6),
+    0 16px 38px rgba(3, 2, 10, 0.6);
+}
+
+/* ---------- Synchronized Observatory Chapter Transitions (860ms) ---------- */
+@keyframes chapterStageExit {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.984);
+    filter: blur(4px);
+  }
+}
+
+@keyframes chapterStageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(1.014);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0px);
+  }
+}
+
+.chapter-stage-exit {
+  animation: chapterStageExit 0.22s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  will-change: transform, opacity, filter;
+}
+
+.chapter-stage-enter {
+  animation: chapterStageEnter 0.44s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+  will-change: transform, opacity, filter;
+}
+
+@keyframes transitVeilPulse {
+  0% { opacity: 0; }
+  30% { opacity: 1; }
+  64% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes transitEmblemFocus {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(8px);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.01) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.05) translateY(-6px);
+  }
+}
+
+/* Chapter 2 (Wrapped): Rotating concentric astrolabe iris */
+@keyframes astrolabeOuter {
+  0% {
+    opacity: 0;
+    transform: scale(1.18) rotate(-22deg);
+  }
+  36% {
+    opacity: 0.96;
+    transform: scale(1) rotate(0deg);
+  }
+  66% {
+    opacity: 0.9;
+    transform: scale(0.985) rotate(5deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.84) rotate(20deg);
+  }
+}
+
+@keyframes astrolabeInner {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) rotate(26deg);
+  }
+  38% {
+    opacity: 0.92;
+    transform: scale(1) rotate(0deg);
+  }
+  68% {
+    opacity: 0.84;
+    transform: scale(1.02) rotate(-6deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.18) rotate(-24deg);
+  }
+}
+
+/* Chapter 0 (Highlights): 35mm darkroom dual-blade mechanical shutter */
+@keyframes shutterTopBlade {
+  0% { transform: translateY(-100%); }
+  34% { transform: translateY(0%); }
+  62% { transform: translateY(0%); }
+  100% { transform: translateY(-100%); }
+}
+
+@keyframes shutterBottomBlade {
+  0% { transform: translateY(100%); }
+  34% { transform: translateY(0%); }
+  62% { transform: translateY(0%); }
+  100% { transform: translateY(100%); }
+}
+
+@keyframes shutterFlashLine {
+  0% { opacity: 0; transform: scaleX(0.24); }
+  34% { opacity: 0.95; transform: scaleX(1); }
+  64% { opacity: 0.85; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1.06); }
+}
+
+/* Chapter 2 (Bucket List): Rising botanical meridian arc */
+@keyframes meridianHorizonRise {
+  0% {
+    opacity: 0;
+    transform: translateY(40px) scale(0.93);
+  }
+  36% {
+    opacity: 0.98;
+    transform: translateY(0) scale(1);
+  }
+  66% {
+    opacity: 0.94;
+    transform: translateY(-3px) scale(1.01);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-30px) scale(1.05);
+  }
+}
+
+/* Chapter 7 (Song & Letter): Vinyl grooves + gliding origami crane thread */
+@keyframes vinylGroovePulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.86) rotate(-14deg);
+  }
+  36% {
+    opacity: 0.95;
+    transform: scale(1) rotate(0deg);
+  }
+  68% {
+    opacity: 0.85;
+    transform: scale(1.02) rotate(6deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.12) rotate(18deg);
+  }
+}
+
+@keyframes craneThreadDraw {
+  0% {
+    stroke-dashoffset: 620;
+    opacity: 0;
+  }
+  24% {
+    opacity: 0.88;
+  }
+  62% {
+    stroke-dashoffset: 0;
+    opacity: 0.78;
+  }
+  100% {
+    stroke-dashoffset: -240;
+    opacity: 0;
+  }
+}
+
+@keyframes craneDiagonalGlide {
+  0% {
+    opacity: 0;
+    transform: translate(-155px, 28px) rotate(-18deg) scale(0.78);
+  }
+  24% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+    transform: translate(34px, -54px) rotate(-17deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(185px, -118px) rotate(-15deg) scale(0.88);
+  }
+}
+
+/* Hub (2 · 0 · 2 · 7): Meridian breath returning to the four doors */
+@keyframes hubMeridianSweep {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.18);
+  }
+  34% {
+    opacity: 0.92;
+    transform: scaleX(1);
+  }
+  66% {
+    opacity: 0.82;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.14);
+  }
+}
+
+.transit-veil {
+  animation: transitVeilPulse 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.transit-emblem {
+  animation: transitEmblemFocus 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.transit-astrolabe-outer {
+  animation: astrolabeOuter 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.transit-astrolabe-inner {
+  animation: astrolabeInner 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.transit-shutter-top {
+  animation: shutterTopBlade 0.86s cubic-bezier(0.25, 0.95, 0.35, 1) both;
+}
+
+.transit-shutter-bottom {
+  animation: shutterBottomBlade 0.86s cubic-bezier(0.25, 0.95, 0.35, 1) both;
+}
+
+.transit-shutter-line {
+  animation: shutterFlashLine 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.transit-meridian-rise {
+  animation: meridianHorizonRise 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.transit-vinyl-groove {
+  animation: vinylGroovePulse 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.transit-crane-thread {
+  stroke-dasharray: 620;
+  animation: craneThreadDraw 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.transit-crane-glide {
+  animation: craneDiagonalGlide 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.transit-hub-meridian {
+  animation: hubMeridianSweep 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ---------- Reduced Motion Compliance ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .nebula,
+  .crane-wing,
+  .plant-svg,
+  .vinyl-spinning,
+  .vinyl-hover-spin,
+  .animate-stage-enter,
+  .chapter-stage-exit,
+  .chapter-stage-enter,
+  .transit-veil,
+  .transit-emblem,
+  .transit-astrolabe-outer,
+  .transit-astrolabe-inner,
+  .transit-shutter-top,
+  .transit-shutter-bottom,
+  .transit-shutter-line,
+  .transit-meridian-rise,
+  .transit-vinyl-groove,
+  .transit-crane-thread,
+  .transit-crane-glide,
+  .transit-hub-meridian {
+    animation: none !important;
+  }
+}

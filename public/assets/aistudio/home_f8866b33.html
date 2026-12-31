@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#05040d">
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>a sky for the two of us</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500;1,9..144,600&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#05040d;
+    --deep:#100c26;
+    --horizon:#241f45;
+    --gold:#f0c169;
+    --rose:#dd8291;
+    --moonlight:#f5f2fb;
+    --dim:rgba(245,242,251,0.55);
+    --glass-border:rgba(245,242,251,0.14);
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html{scroll-behavior:smooth;}
+  body{
+    min-height:100vh;
+    background:
+      radial-gradient(ellipse at 18% -10%, var(--horizon), transparent 55%),
+      radial-gradient(ellipse at 88% 108%, var(--horizon), transparent 50%),
+      linear-gradient(180deg, var(--deep), var(--void) 72%);
+    color:var(--moonlight);
+    font-family:'Manrope', sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+    opacity:0;
+    animation:pageIn 0.9s ease forwards;
+    padding:11vh 1.5rem 6vh;
+  }
+  @keyframes pageIn{ to{ opacity:1; } }
+  @media (prefers-reduced-motion: reduce){ body{animation:none; opacity:1;} }
+
+  /* ---------- fixed cosmic layers ---------- */
+  .nebula{
+    position:fixed;
+    width:56vmax; height:56vmax;
+    border-radius:50%;
+    filter:blur(80px);
+    mix-blend-mode:screen;
+    pointer-events:none;
+    will-change:transform;
+  }
+  #nebulaA{
+    top:-16vmax; right:-14vmax;
+    background:radial-gradient(circle, var(--gold) 0%, rgba(240,193,105,0.4) 32%, transparent 70%);
+    opacity:0.12;
+    animation:driftA 66s ease-in-out infinite;
+    z-index:1;
+  }
+  #nebulaB{
+    bottom:-18vmax; left:-16vmax;
+    background:radial-gradient(circle, var(--rose) 0%, rgba(221,130,145,0.4) 32%, transparent 70%);
+    opacity:0.12;
+    animation:driftB 78s ease-in-out infinite;
+    z-index:1;
+  }
+  #nebulaC{
+    width:130vmax; height:38vmax;
+    left:-15vmax; top:4vh;
+    background:radial-gradient(ellipse, rgba(200,190,235,0.55) 0%, rgba(160,150,200,0.16) 45%, transparent 76%);
+    filter:blur(70px);
+    opacity:0.07;
+    transform:rotate(-13deg);
+    animation:driftC 100s ease-in-out infinite;
+    z-index:1;
+  }
+  @keyframes driftA{ 0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(-4%,5%) scale(1.08);} }
+  @keyframes driftB{ 0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(5%,-4%) scale(1.07);} }
+  @keyframes driftC{ 0%,100%{transform:rotate(-13deg) translateY(0);} 50%{transform:rotate(-13deg) translateY(2.5%);} }
+  @media (prefers-reduced-motion: reduce){ .nebula{animation:none !important;} }
+
+  .starfield{position:fixed; inset:0; z-index:2; pointer-events:none; overflow:hidden;}
+  .starfield .star{
+    position:absolute;
+    border-radius:50%;
+    background:var(--moonlight);
+    animation:starTwinkle var(--dur,4s) ease-in-out infinite;
+    animation-delay:var(--delay,0s);
+  }
+  @keyframes starTwinkle{
+    0%,100%{ opacity:var(--min,0.15); }
+    50%{ opacity:var(--max,0.7); }
+  }
+  @media (prefers-reduced-motion: reduce){ .starfield .star{animation:none !important; opacity:0.3;} }
+
+  .grain{
+    position:fixed; inset:0; z-index:3; pointer-events:none;
+    opacity:0.035;
+    mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size:140px 140px;
+  }
+  .vignette{
+    position:fixed; inset:0; z-index:4; pointer-events:none;
+    background:radial-gradient(ellipse 85% 75% at 70% 30%, transparent 40%, rgba(5,4,13,0.5) 100%);
+  }
+
+  /* ---------- content ---------- */
+  .content{position:relative; z-index:10; max-width:34rem; width:100%; margin:0 auto; text-align:center;}
+
+  .eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size:0.7rem;
+    letter-spacing:0.24em;
+    text-transform:uppercase;
+    color:var(--dim);
+    margin-bottom:1.1rem;
+  }
+  h1{
+    font-family:'Fraunces', serif;
+    font-weight:500;
+    font-size:clamp(2rem, 5.8vw, 3.1rem);
+    line-height:1.2;
+    letter-spacing:-0.01em;
+    max-width:24ch;
+    margin:0 auto;
+  }
+  h1 .accent{ font-style:italic; font-weight:600; color:var(--gold); }
+  .lede{
+    margin-top:1rem;
+    max-width:28rem;
+    margin-left:auto; margin-right:auto;
+    color:var(--dim);
+    font-size:0.94rem;
+    line-height:1.6;
+  }
+  .stats-line{
+    margin-top:1.3rem;
+    font-family:'JetBrains Mono', monospace;
+    font-size:0.72rem;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    color:var(--dim);
+    min-height:1em;
+  }
+
+  /* ---------- staged entrance ---------- */
+  @keyframes heroPiece{
+    from{ opacity:0; transform:translateY(16px); }
+    to{ opacity:1; transform:translateY(0); }
+  }
+  .content > *{ opacity:0; }
+  .content.enter .eyebrow{ animation:heroPiece 0.7s cubic-bezier(.16,1,.3,1) 0.05s backwards; }
+  .content.enter h1{ animation:heroPiece 0.8s cubic-bezier(.16,1,.3,1) 0.15s backwards; }
+  .content.enter .lede{ animation:heroPiece 0.8s cubic-bezier(.16,1,.3,1) 0.27s backwards; }
+  .content.enter .stats-line{ animation:heroPiece 0.8s cubic-bezier(.16,1,.3,1) 0.38s backwards; }
+  .content.enter .rooms{ animation:heroPiece 0.8s cubic-bezier(.16,1,.3,1) 0.5s backwards; }
+  .content.enter footer{ animation:heroPiece 0.8s cubic-bezier(.16,1,.3,1) 0.64s backwards; }
+  @media (prefers-reduced-motion: reduce){
+    .content > *{ opacity:1 !important; animation:none !important; }
+  }
+
+  /* ---------- room cards ---------- */
+  .rooms{
+    margin-top:2.5rem;
+    display:flex;
+    flex-direction:column;
+    gap:0.85rem;
+    text-align:left;
+  }
+  .room-card{
+    position:relative;
+    display:flex;
+    align-items:center;
+    gap:0.9rem;
+    width:100%;
+    text-decoration:none;
+    color:inherit;
+    border:1px solid transparent;
+    background:
+      linear-gradient(rgba(16,12,38,0.62), rgba(16,12,38,0.62)) padding-box,
+      linear-gradient(135deg, rgba(245,242,251,0.30), rgba(245,242,251,0.05) 42%, rgba(245,242,251,0.16)) border-box;
+    border-radius:18px;
+    padding:0.85rem 1rem;
+    backdrop-filter:blur(20px) saturate(150%);
+    -webkit-backdrop-filter:blur(20px) saturate(150%);
+    box-shadow:0 10px 34px rgba(5,4,13,0.4), 0 2px 8px rgba(5,4,13,0.3), inset 0 1px 0 rgba(255,255,255,0.07);
+    transition:transform 0.18s ease, box-shadow 0.2s ease;
+  }
+  .room-card:hover{
+    transform:translateY(-2px);
+    box-shadow:0 14px 44px rgba(5,4,13,0.48), 0 3px 10px rgba(5,4,13,0.36), inset 0 1px 0 rgba(255,255,255,0.09);
+  }
+  .room-card:active{ transform:translateY(0) scale(0.98); }
+  .room-card:focus-visible{ outline:2px solid var(--gold); outline-offset:3px; }
+
+  .room-icon-node{
+    flex-shrink:0;
+    width:48px; height:48px;
+    border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    background:rgba(245,242,251,0.05);
+    border:1px solid var(--glass-border);
+    transition:border-color 0.2s ease, background 0.2s ease;
+  }
+  .room-card:hover .room-icon-node{
+    border-color:rgba(240,193,105,0.4);
+    background:rgba(240,193,105,0.08);
+  }
+
+  .room-icon.star{
+    font-size:1.3rem;
+    line-height:1;
+    color:var(--moonlight);
+    text-shadow:0 0 10px rgba(245,242,251,0.3);
+    transition:color 0.2s ease, text-shadow 0.2s ease;
+  }
+  .room-card:hover .room-icon.star{
+    color:var(--gold);
+    text-shadow:0 0 14px rgba(240,193,105,0.55);
+  }
+
+  .room-icon.crane{ display:block; animation:homeCraneBob 4.5s ease-in-out infinite; }
+  .room-icon.crane polygon{ fill:var(--moonlight); transition:fill 0.2s ease; }
+  .room-card:hover .room-icon.crane polygon{ fill:var(--gold); }
+  @keyframes homeCraneBob{ 0%,100%{transform:translateY(0);} 50%{transform:translateY(-3px);} }
+  @media (prefers-reduced-motion: reduce){ .room-icon.crane{animation:none;} }
+
+  .room-icon.plant{ display:block; }
+  .room-icon.plant .soil{ fill:var(--dim); }
+  .room-icon.plant .stem{ fill:none; stroke:var(--moonlight); stroke-width:2.2; transition:stroke 0.2s ease; }
+  .room-icon.plant .leaf, .room-icon.plant .petal, .room-icon.plant .flower-center{ fill:var(--moonlight); transition:fill 0.2s ease; }
+  .room-card:hover .room-icon.plant .stem{ stroke:var(--gold); }
+  .room-card:hover .room-icon.plant .leaf,
+  .room-card:hover .room-icon.plant .petal,
+  .room-card:hover .room-icon.plant .flower-center{ fill:var(--gold); }
+
+  .room-copy{ flex:1; min-width:0; }
+  .room-name{
+    font-family:'Fraunces', serif;
+    font-style:italic;
+    font-weight:600;
+    font-size:1.05rem;
+    color:var(--moonlight);
+    margin-bottom:0.2rem;
+  }
+  .room-desc{
+    font-size:0.83rem;
+    line-height:1.5;
+    color:var(--dim);
+  }
+  .room-arrow{
+    flex-shrink:0;
+    color:var(--dim);
+    transition:transform 0.2s ease, color 0.2s ease;
+  }
+  .room-card:hover .room-arrow{ transform:translateX(3px); color:var(--gold); }
+
+  footer{
+    position:relative;
+    text-align:center;
+    margin-top:2.6rem;
+    font-family:'JetBrains Mono', monospace;
+    font-size:0.66rem;
+    letter-spacing:0.08em;
+    color:rgba(245,242,251,0.28);
+  }
+</style>
+</head>
+<body>
+
+<div class="nebula" id="nebulaA"></div>
+<div class="nebula" id="nebulaB"></div>
+<div class="nebula" id="nebulaC"></div>
+<div class="starfield" id="starfield"></div>
+<div class="grain"></div>
+<div class="vignette"></div>
+
+<div class="content">
+  <div class="eyebrow">a sky for the two of us</div>
+  <h1>Three small rituals, built out of <span class="accent">missing you</span>.</h1>
+  <p class="lede">Wherever you're headed — the stars, the reasons, or the garden — it all starts here, and it all leads back here too.</p>
+  <div class="stats-line" id="statsLine">counting…</div>
+
+  <div class="rooms">
+    <a class="room-card" href="index.html">
+      <span class="room-icon-node"><span class="room-icon star" aria-hidden="true">&#10022;</span></span>
+      <span class="room-copy">
+        <span class="room-name">the sky</span>
+        <span class="room-desc">Tap, and a star goes up — one for every time one of you was missed.</span>
+      </span>
+      <svg class="room-arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+
+    <a class="room-card" href="reasons.html">
+      <span class="room-icon-node">
+        <svg class="room-icon crane" viewBox="-26 -24 60 48" width="30" height="24" aria-hidden="true">
+          <polygon points="-22,0 -6,-5 10,-3 26,0 10,3 -6,5"/>
+          <polygon points="-2,-3 4,-20 14,-4"/>
+          <polygon points="-2,3 4,20 14,4"/>
+        </svg>
+      </span>
+      <span class="room-copy">
+        <span class="room-name">reasons</span>
+        <span class="room-desc">Fold one a day. They pile up into a small flock that doesn't forget.</span>
+      </span>
+      <svg class="room-arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+
+    <a class="room-card" href="checkin.html">
+      <span class="room-icon-node">
+        <svg class="room-icon plant" viewBox="-20 -42 40 48" width="26" height="30" aria-hidden="true">
+          <ellipse class="soil" cx="0" cy="2" rx="15" ry="4"/>
+          <line class="stem" x1="0" y1="0" x2="0" y2="-26" stroke-linecap="round"/>
+          <ellipse class="leaf" cx="6" cy="-6.5" rx="6" ry="2.6" transform="rotate(35 6 -6.5)"/>
+          <ellipse class="leaf" cx="-6" cy="-13" rx="6" ry="2.6" transform="rotate(-35 -6 -13)"/>
+          <ellipse class="leaf" cx="6" cy="-19.5" rx="6" ry="2.6" transform="rotate(35 6 -19.5)"/>
+          <ellipse class="petal" cx="0" cy="-34" rx="4" ry="7" transform="rotate(0 0 -26)"/>
+          <ellipse class="petal" cx="0" cy="-34" rx="4" ry="7" transform="rotate(72 0 -26)"/>
+          <ellipse class="petal" cx="0" cy="-34" rx="4" ry="7" transform="rotate(144 0 -26)"/>
+          <ellipse class="petal" cx="0" cy="-34" rx="4" ry="7" transform="rotate(216 0 -26)"/>
+          <ellipse class="petal" cx="0" cy="-34" rx="4" ry="7" transform="rotate(288 0 -26)"/>
+          <circle class="flower-center" cx="0" cy="-26" r="3.2"/>
+        </svg>
+      </span>
+      <span class="room-copy">
+        <span class="room-name">check-in</span>
+        <span class="room-desc">A little garden for the unglamorous stuff — water, sleep, showing up.</span>
+      </span>
+      <svg class="room-arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+
+  <footer>by your favorite spouse, inno</footer>
+</div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js';
+import { getDatabase, ref, get } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-database.js';
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDo6kwf9QtiLXCelZDSy_a6ktv6mTC6fa4",
+  authDomain: "oursky-1b847.firebaseapp.com",
+  databaseURL: "https://oursky-1b847-default-rtdb.firebaseio.com",
+  projectId: "oursky-1b847",
+  storageBucket: "oursky-1b847.firebasestorage.app",
+  messagingSenderId: "1029333881661",
+  appId: "1:1029333881661:web:0ffef5df392bc984c7ab54"
+};
+const firebaseApp = initializeApp(firebaseConfig);
+const db = getDatabase(firebaseApp);
+
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---- ambient starfield ---- */
+(function(){
+  const field = document.getElementById('starfield');
+  const count = reduceMotion ? 36 : 70;
+  let html = '';
+  for(let i=0;i<count;i++){
+    const top = (Math.random()*100).toFixed(2);
+    const left = (Math.random()*100).toFixed(2);
+    const size = (Math.random()*1.6+0.8).toFixed(2);
+    const dur = (Math.random()*2.5+3).toFixed(2);
+    const delay = (Math.random()*-6).toFixed(2);
+    const minOp = (Math.random()*0.12+0.06).toFixed(2);
+    const maxOp = (Math.random()*0.35+0.4).toFixed(2);
+    html += `<span class="star" style="top:${top}%; left:${left}%; width:${size}px; height:${size}px; --dur:${dur}s; --delay:${delay}s; --min:${minOp}; --max:${maxOp};"></span>`;
+  }
+  field.innerHTML = html;
+})();
+
+/* ---- staged entrance ---- */
+document.querySelector('.content').classList.add('enter');
+
+/* ---- live counts, best-effort ---- */
+const statsEl = document.getElementById('statsLine');
+async function loadStats(){
+  try{
+    const [entriesSnap, reasonsSnap, habitsSnap] = await Promise.all([
+      get(ref(db, 'entries')),
+      get(ref(db, 'reasons')),
+      get(ref(db, 'habits'))
+    ]);
+    const entries = entriesSnap.val() || {};
+    const reasons = reasonsSnap.val() || {};
+    const habits = habitsSnap.val() || {};
+    const starCount = Object.keys(entries).length;
+    const reasonCount = Object.keys(reasons).length;
+    const habitCount = Object.keys(habits.A || {}).length + Object.keys(habits.B || {}).length;
+
+    const parts = [];
+    if(starCount) parts.push(`${starCount} star${starCount===1?'':'s'}`);
+    if(reasonCount) parts.push(`${reasonCount} reason${reasonCount===1?'':'s'}`);
+    if(habitCount) parts.push(`${habitCount} thing${habitCount===1?'':'s'} growing`);
+    statsEl.textContent = parts.join(' \u00b7 ');
+  } catch(err){
+    console.error('Could not load stats:', err);
+    statsEl.textContent = '';
+  }
+}
+loadStats();
+</script>
+
+</body>
+</html>

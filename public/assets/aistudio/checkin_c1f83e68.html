@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#05040d">
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>check-in</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500;1,9..144,600&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#05040d; --deep:#100c26; --horizon:#241f45;
+    --gold:#f0c169; --rose:#dd8291; --moonlight:#f5f2fb;
+    --dim:rgba(245,242,251,0.55); --glass-border:rgba(245,242,251,0.14);
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html{scroll-behavior:smooth;}
+  body{
+    min-height:100vh;
+    background:
+      radial-gradient(ellipse at 18% -10%, var(--horizon), transparent 55%),
+      radial-gradient(ellipse at 88% 108%, var(--horizon), transparent 50%),
+      linear-gradient(180deg, var(--deep), var(--void) 72%);
+    color:var(--moonlight);
+    font-family:'Manrope', sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+    opacity:0;
+    animation:pageIn 0.9s ease forwards;
+    padding:9vh 1.5rem 5vh;
+  }
+  button, input{font-family:inherit; color:inherit; -webkit-tap-highlight-color:transparent;}
+  @keyframes pageIn{ to{ opacity:1; } }
+  @media (prefers-reduced-motion: reduce){ body{animation:none; opacity:1;} }
+
+  .nebula{position:fixed; width:56vmax; height:56vmax; border-radius:50%; filter:blur(80px); mix-blend-mode:screen; pointer-events:none;}
+  #nebulaA{top:-16vmax; right:-14vmax; background:radial-gradient(circle, var(--gold) 0%, transparent 68%); opacity:0.14; animation:driftA 66s ease-in-out infinite; z-index:1;}
+  #nebulaB{bottom:-18vmax; left:-16vmax; background:radial-gradient(circle, var(--rose) 0%, transparent 68%); opacity:0.14; animation:driftB 78s ease-in-out infinite; z-index:1;}
+  @keyframes driftA{ 0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(-4%,5%) scale(1.08);} }
+  @keyframes driftB{ 0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(5%,-4%) scale(1.07);} }
+  @media (prefers-reduced-motion: reduce){ .nebula{animation:none !important;} }
+
+  .grain{
+    position:fixed; inset:0; z-index:3; pointer-events:none;
+    opacity:0.035;
+    mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size:140px 140px;
+  }
+  .vignette{
+    position:fixed; inset:0; z-index:4; pointer-events:none;
+    background:radial-gradient(ellipse 85% 75% at 70% 30%, transparent 40%, rgba(5,4,13,0.5) 100%);
+  }
+
+  body::before{
+    content:"";
+    position:fixed; top:0; left:0; right:0; height:90px;
+    background:linear-gradient(to bottom, rgba(5,4,13,0.85), transparent);
+    pointer-events:none;
+    z-index:15;
+  }
+  .nav-row{position:fixed; top:16px; left:16px; display:flex; flex-wrap:wrap; gap:0.5rem; row-gap:0.4rem; max-width:calc(100vw - 32px - 46px); z-index:20;}
+  .nav-pill{
+    padding:0.5rem 0.9rem; border-radius:999px;
+    border:1px solid var(--glass-border);
+    background:rgba(16,12,38,0.55);
+    backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+    color:var(--dim);
+    font-family:'JetBrains Mono', monospace;
+    font-size:0.7rem; letter-spacing:0.06em;
+    text-decoration:none;
+    transition:color 0.15s ease, background 0.15s ease;
+  }
+  .nav-pill:hover{color:var(--moonlight); background:rgba(16,12,38,0.75);}
+
+  .menu-btn{
+    position:fixed; top:16px; right:16px; width:34px; height:34px;
+    border-radius:50%; border:1px solid var(--glass-border);
+    background:rgba(16,12,38,0.55);
+    backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+    color:var(--dim); font-size:1.1rem; line-height:1; cursor:pointer;
+    z-index:20; transition:color 0.15s ease, background 0.15s ease;
+  }
+  .menu-btn:hover{color:var(--moonlight); background:rgba(16,12,38,0.75);}
+  .menu-panel{
+    position:fixed; top:56px; right:16px; width:200px;
+    background:rgba(16,12,38,0.92); border:1px solid var(--glass-border);
+    border-radius:14px; padding:0.4rem;
+    box-shadow:0 14px 40px rgba(0,0,0,0.45);
+    opacity:0; transform:translateY(-6px); pointer-events:none;
+    transition:opacity 0.16s ease, transform 0.16s ease; z-index:21;
+  }
+  .menu-panel.show{opacity:1; transform:translateY(0); pointer-events:auto;}
+  .menu-item{
+    display:block; width:100%; background:none; border:none;
+    font-size:0.85rem; text-align:left; padding:0.55rem 0.6rem;
+    border-radius:8px; cursor:pointer;
+  }
+  .menu-item:hover{background:rgba(245,242,251,0.06);}
+
+  .content{position:relative; z-index:10; max-width:38rem; width:100%; margin:0 auto;}
+  .hero-text{text-align:center; margin-bottom:2.4rem;}
+  .eyebrow{
+    font-family:'JetBrains Mono', monospace; font-size:0.7rem;
+    letter-spacing:0.24em; text-transform:uppercase; color:var(--dim);
+    margin-bottom:1rem;
+  }
+  h1{
+    font-family:'Fraunces', serif; font-weight:500;
+    font-size:clamp(1.7rem, 5.2vw, 2.4rem); line-height:1.25;
+    letter-spacing:-0.01em; max-width:24ch; margin:0 auto;
+  }
+  .lede{margin-top:0.9rem; max-width:27rem; margin-left:auto; margin-right:auto; color:var(--dim); font-size:0.92rem; line-height:1.6;}
+
+  .garden-section{margin-bottom:2.4rem;}
+  .garden-section-label{
+    font-family:'JetBrains Mono', monospace; font-size:0.68rem;
+    letter-spacing:0.16em; text-transform:uppercase; color:var(--dim);
+    margin-bottom:0.9rem;
+  }
+  .garden-section.mine .garden-section-label{color:var(--gold);}
+  .garden-section.theirs .garden-section-label{color:var(--rose);}
+
+  .garden-grid{display:flex; flex-wrap:wrap; gap:0.7rem;}
+  .plant-card{
+    position:relative;
+    flex:0 0 calc(50% - 0.35rem);
+    background:rgba(16,12,38,0.5); border:1px solid var(--glass-border);
+    border-radius:16px; padding:0.8rem 0.7rem 0.7rem;
+    backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+    text-align:center;
+    cursor:default;
+  }
+  .plant-card.tappable{cursor:pointer;}
+  .plant-card.tappable:active{transform:scale(0.97);}
+  .plant-svg{
+    width:66px; height:76px; display:block; margin:0 auto;
+    transform-box:fill-box;
+    transform-origin:50% 100%;
+    animation:plantSway 4.5s ease-in-out infinite;
+  }
+  @keyframes plantSway{
+    0%{ transform:rotate(-3deg); }
+    30%{ transform:rotate(2.5deg); }
+    55%{ transform:rotate(-1deg); }
+    80%{ transform:rotate(3deg); }
+    100%{ transform:rotate(-3deg); }
+  }
+  .plant-svg .soil{fill:var(--dim);}
+  .plant-svg .seed{fill:var(--dim);}
+  .garden-section.mine .plant-svg .stem{stroke:var(--gold);}
+  .garden-section.mine .plant-svg .leaf,
+  .garden-section.mine .plant-svg .bud,
+  .garden-section.mine .plant-svg .petal,
+  .garden-section.mine .plant-svg .flower-center{fill:var(--gold);}
+  .garden-section.theirs .plant-svg .stem{stroke:var(--rose);}
+  .garden-section.theirs .plant-svg .leaf,
+  .garden-section.theirs .plant-svg .bud,
+  .garden-section.theirs .plant-svg .petal,
+  .garden-section.theirs .plant-svg .flower-center{fill:var(--rose);}
+  .plant-svg .stem{fill:none; stroke-width:2.2;}
+  .plant-svg .petal, .plant-svg .bud{
+    transform-box:fill-box; transform-origin:50% 50%;
+    animation:budBreathe 2.8s ease-in-out infinite;
+  }
+  @keyframes budBreathe{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.07); } }
+  .plant-svg .petal:nth-child(6){ animation-delay:0s; }
+  .plant-svg .petal:nth-child(7){ animation-delay:0.15s; }
+  .plant-svg .petal:nth-child(8){ animation-delay:0.3s; }
+  .plant-svg .petal:nth-child(9){ animation-delay:0.45s; }
+  .plant-svg .petal:nth-child(10){ animation-delay:0.6s; }
+  .plant-svg.stage-up{animation:stageUp 0.7s ease-out;}
+  @keyframes stageUp{
+    0%{ filter:drop-shadow(0 0 0 transparent); transform:scale(1); }
+    40%{ filter:drop-shadow(0 0 8px currentColor); transform:scale(1.15); }
+    100%{ filter:drop-shadow(0 0 0 transparent); transform:scale(1); }
+  }
+  @media (prefers-reduced-motion: reduce){ .plant-svg{animation:none;} .plant-svg .petal, .plant-svg .bud{animation:none;} }
+
+  .plant-name{font-size:0.85rem; color:var(--moonlight); margin-top:0.3rem;}
+  .plant-progress{font-family:'JetBrains Mono', monospace; font-size:0.68rem; color:var(--dim); margin-top:0.2rem;}
+  .plant-streak{font-family:'JetBrains Mono', monospace; font-size:0.64rem; color:var(--dim); margin-top:0.15rem;}
+  .plant-hint{font-family:'JetBrains Mono', monospace; font-size:0.6rem; letter-spacing:0.05em; color:var(--dim); text-transform:uppercase; margin-top:0.4rem; opacity:0.7;}
+
+  .plant-minus{
+    position:absolute; bottom:6px; left:6px;
+    width:22px; height:22px; border-radius:50%;
+    border:1px solid var(--glass-border); background:rgba(245,242,251,0.06);
+    color:var(--moonlight); font-size:0.85rem; line-height:1; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .plant-cheer{
+    position:absolute; bottom:6px; left:6px;
+    background:none; border:none; cursor:pointer;
+    font-size:1.05rem; color:var(--dim);
+    transition:color 0.15s ease, transform 0.15s ease;
+  }
+  .plant-cheer:hover{transform:scale(1.15);}
+  .plant-cheer.cheered{color:var(--rose);}
+  .cheer-badge{font-family:'JetBrains Mono', monospace; font-size:0.6rem; color:var(--rose); margin-top:0.25rem;}
+  .plant-delete{
+    position:absolute; top:4px; right:6px;
+    background:none; border:none; color:var(--dim); font-size:1rem; cursor:pointer; padding:0.2rem;
+  }
+  .plant-delete:hover{color:var(--rose);}
+  .garden-empty{color:var(--dim); font-style:italic; font-size:0.85rem; padding:0.4rem 0;}
+
+  .modal-backdrop{
+    position:fixed; inset:0; background:rgba(5,4,13,0.72);
+    backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+    display:flex; align-items:center; justify-content:center; padding:1.5rem;
+    opacity:0; pointer-events:none; transition:opacity 0.2s ease; z-index:40;
+  }
+  .modal-backdrop.show{opacity:1; pointer-events:auto;}
+  .modal-card{
+    width:min(92vw,420px);
+    background:rgba(16,12,38,0.94); border:1px solid var(--glass-border);
+    border-radius:20px; padding:1.4rem;
+    box-shadow:0 20px 60px rgba(0,0,0,0.5);
+    transform:translateY(10px) scale(0.98); transition:transform 0.2s ease;
+    text-align:left;
+  }
+  .modal-backdrop.show .modal-card{transform:translateY(0) scale(1);}
+  .modal-header{display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem;}
+  .modal-header h3{font-family:'Fraunces',serif; font-style:italic; font-weight:500; font-size:1.15rem;}
+  .modal-close{background:none; border:none; color:var(--dim); font-size:1.5rem; cursor:pointer; line-height:1; padding:0.2rem 0.4rem;}
+  .modal-close:hover{color:var(--moonlight);}
+  #habitInput{
+    width:100%; background:rgba(245,242,251,0.06); border:1px solid var(--glass-border);
+    border-radius:12px; padding:0.7rem 0.85rem; font-size:0.9rem; margin-bottom:0.6rem;
+  }
+  #habitInput::placeholder{color:rgba(245,242,251,0.35);}
+  .habit-type-toggle{display:flex; gap:0.4rem; margin-bottom:0.7rem;}
+  .type-option{
+    flex:1; padding:0.5rem; border-radius:8px;
+    border:1px solid var(--glass-border);
+    background:rgba(245,242,251,0.04);
+    color:var(--dim); font-size:0.8rem; cursor:pointer;
+    transition:background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+  .type-option.active{background:rgba(240,193,105,0.12); border-color:rgba(240,193,105,0.4); color:var(--gold);}
+  .counter-fields{display:none; gap:0.5rem; margin-bottom:0.6rem;}
+  .counter-fields.show{display:flex;}
+  .counter-fields input{
+    flex:1; background:rgba(245,242,251,0.06); border:1px solid var(--glass-border);
+    border-radius:12px; padding:0.7rem 0.85rem; font-size:0.9rem;
+  }
+  .counter-fields input::placeholder{color:rgba(245,242,251,0.35);}
+  .form-error{display:none; color:var(--rose); font-size:0.78rem; margin-bottom:0.6rem;}
+  .form-error.show{display:block;}
+  #habitForm button[type="submit"]{
+    width:100%; background:var(--gold); color:var(--void); border:none; border-radius:10px;
+    padding:0.65rem; font-weight:600; font-size:0.88rem; cursor:pointer;
+  }
+
+  .identity-sub{color:var(--dim); font-size:0.85rem; margin-bottom:1.1rem;}
+  .identity-choices{display:flex; gap:0.7rem;}
+  .identity-btn{
+    flex:1; padding:0.9rem; border-radius:14px; border:1px solid var(--glass-border);
+    background:rgba(245,242,251,0.05); font-weight:600; font-size:0.95rem; cursor:pointer;
+    transition:background 0.15s ease, border-color 0.15s ease;
+  }
+  .identity-btn.gold{color:var(--gold);}
+  .identity-btn.rose{color:var(--rose);}
+  .identity-btn.gold:hover{background:rgba(245,242,251,0.1); border-color:rgba(240,193,105,0.4);}
+  .identity-btn.rose:hover{background:rgba(245,242,251,0.1); border-color:rgba(221,130,145,0.4);}
+
+  #toast{
+    position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(6px);
+    background:rgba(16,12,38,0.88); border:1px solid var(--glass-border);
+    backdrop-filter:blur(14px); color:var(--moonlight);
+    font-family:'JetBrains Mono', monospace; font-size:0.72rem;
+    padding:0.5rem 1rem; border-radius:999px; white-space:nowrap;
+    pointer-events:none; opacity:0;
+    transition:opacity 0.18s ease, transform 0.18s ease; z-index:50;
+  }
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+
+<div class="nebula" id="nebulaA"></div>
+<div class="nebula" id="nebulaB"></div>
+<div class="grain"></div>
+<div class="vignette"></div>
+
+<div class="nav-row">
+  <a href="index.html" class="nav-pill">&larr; home</a>
+  <a href="sky.html" class="nav-pill">the sky</a>
+  <a href="reasons.html" class="nav-pill">reasons</a>
+</div>
+<button type="button" class="menu-btn" id="menuBtn" aria-label="More options">&#8943;</button>
+<div class="menu-panel" id="menuPanel">
+  <button type="button" class="menu-item" id="menuAddMine">Plant for you</button>
+  <button type="button" class="menu-item" id="menuAddTheirs">Plant for them</button>
+  <button type="button" class="menu-item" id="menuExportGarden">Save garden as image</button>
+</div>
+
+<div class="modal-backdrop" id="identityBackdrop">
+  <div class="modal-card">
+    <div class="modal-header"><h3>which one are you?</h3></div>
+    <p class="identity-sub">So we know which garden is which.</p>
+    <div class="identity-choices">
+      <button type="button" class="identity-btn gold" id="identityA">Inno</button>
+      <button type="button" class="identity-btn rose" id="identityB">Yuki</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="addBackdrop">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 id="addHabitTitle">plant something new</h3>
+      <button type="button" class="modal-close" id="addClose" aria-label="Close">&times;</button>
+    </div>
+    <form id="habitForm">
+      <div class="habit-type-toggle">
+        <button type="button" class="type-option active" data-type="check">Simple check</button>
+        <button type="button" class="type-option" data-type="counter">Counter</button>
+      </div>
+      <input type="text" id="habitInput" placeholder="e.g. drink water" maxlength="60">
+      <div class="counter-fields" id="counterFields">
+        <input type="number" id="habitTarget" placeholder="Goal, e.g. 8" min="1" max="99">
+        <input type="text" id="habitUnit" placeholder="Unit, e.g. glasses" maxlength="20">
+      </div>
+      <p class="form-error" id="habitFormError"></p>
+      <button type="submit">Plant it</button>
+    </form>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<div class="content">
+  <div class="hero-text">
+    <div class="eyebrow">a small garden, tended daily</div>
+    <h1>Not all of it's romantic. Some of it's just remembering to drink water.</h1>
+    <p class="lede">You each tend your own — the other can watch things grow, cheer you on, and plant a thing or two of their own.</p>
+  </div>
+
+  <div class="garden-section mine">
+    <div class="garden-section-label" id="mineLabel">you</div>
+    <div class="garden-grid" id="mineGrid"></div>
+  </div>
+
+  <div class="garden-section theirs">
+    <div class="garden-section-label" id="theirsLabel">them</div>
+    <div class="garden-grid" id="theirsGrid"></div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js';
+import { getDatabase, ref, push, set, remove, onValue } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-database.js';
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDo6kwf9QtiLXCelZDSy_a6ktv6mTC6fa4",
+  authDomain: "oursky-1b847.firebaseapp.com",
+  databaseURL: "https://oursky-1b847-default-rtdb.firebaseio.com",
+  projectId: "oursky-1b847",
+  storageBucket: "oursky-1b847.firebasestorage.app",
+  messagingSenderId: "1029333881661",
+  appId: "1:1029333881661:web:0ffef5df392bc984c7ab54"
+};
+const firebaseApp = initializeApp(firebaseConfig);
+const db = getDatabase(firebaseApp);
+
+const IDENTITY_KEY = 'missedyou_identity';
+const NAME_A = 'Inno';
+const NAME_B = 'Yuki';
+function nameFor(who){ return who === 'A' ? NAME_A : NAME_B; }
+function otherOf(who){ return who === 'A' ? 'B' : 'A'; }
+function getIdentity(){ return localStorage.getItem(IDENTITY_KEY); }
+function setIdentity(who){ localStorage.setItem(IDENTITY_KEY, who); }
+
+function escapeHtml(str){
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+function todayKey(){
+  const d = new Date();
+  return d.getFullYear() + '-' + (d.getMonth()+1) + '-' + d.getDate();
+}
+function dateKeyToStart(key){
+  const [y,m,d] = key.split('-').map(Number);
+  return new Date(y, m-1, d).getTime();
+}
+function computeStreak(checkinMap, target){
+  const map = checkinMap || {};
+  const isDone = target ? (k => (Number(map[k])||0) >= target) : (k => !!map[k]);
+  const days = new Set(Object.keys(map).filter(isDone).map(dateKeyToStart));
+  const oneDay = 86400000;
+  let cursor = dateKeyToStart(todayKey());
+  if(!days.has(cursor)) cursor -= oneDay;
+  let streak = 0;
+  while(days.has(cursor)){ streak++; cursor -= oneDay; }
+  return streak;
+}
+function getStage(streak){
+  if(streak <= 0) return 0;
+  if(streak <= 2) return 1;
+  if(streak <= 6) return 2;
+  if(streak <= 13) return 3;
+  return 4;
+}
+
+/* Every plant is generated from the same function — soil, then a
+   stem+leaves that grow taller with streak length, then a closed
+   bud, then a full radial-petal bloom. Geometry verified to stay
+   inside the viewBox at every stage before this was ever written
+   into the page. */
+function plantSvgInner(stage){
+  const soil = '<ellipse class="soil" cx="0" cy="2" rx="15" ry="4"/>';
+  if(stage === 0){
+    return soil + '<circle class="seed" cx="0" cy="0" r="1.6"/>';
+  }
+  const heights = [0, 10, 18, 26, 26];
+  const h = heights[stage];
+  let stem = `<line class="stem" x1="0" y1="0" x2="0" y2="${-h}" stroke-linecap="round"/>`;
+
+  let leaves = '';
+  const leafCounts = [0, 1, 2, 3, 3];
+  const n = leafCounts[stage];
+  for(let i=0;i<n;i++){
+    const t = (i+1)/(n+1);
+    const y = -h*t;
+    const side = i % 2 === 0 ? 1 : -1;
+    const lx = side * 6;
+    const rot = side * 35;
+    leaves += `<ellipse class="leaf" cx="${lx}" cy="${y}" rx="6" ry="2.6" transform="rotate(${rot} ${lx} ${y})"/>`;
+  }
+
+  let top = '';
+  if(stage === 3){
+    top = `<ellipse class="bud" cx="0" cy="${-h-3}" rx="3" ry="4.5"/>`;
+  } else if(stage === 4){
+    const petals = [0,72,144,216,288].map(a=>
+      `<ellipse class="petal" cx="0" cy="${-h-8}" rx="4" ry="7" transform="rotate(${a} 0 ${-h})"/>`
+    ).join('');
+    top = petals + `<circle class="flower-center" cx="0" cy="${-h}" r="3.2"/>`;
+  }
+  return soil + stem + leaves + top;
+}
+
+let habitsCache = { A: {}, B: {} };
+let checkinsCache = { A: {}, B: {} };
+let cheersCache = { A: {}, B: {} };
+let knownStages = {};
+let hasLoadedStages = false;
+
+const identityBackdrop = document.getElementById('identityBackdrop');
+const addBackdrop = document.getElementById('addBackdrop');
+const menuBtn = document.getElementById('menuBtn');
+const menuPanel = document.getElementById('menuPanel');
+
+let toastTimeout = null;
+function showToast(message, duration){
+  const t = document.getElementById('toast');
+  t.textContent = message;
+  t.classList.add('show');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(()=>t.classList.remove('show'), duration || 2200);
+}
+
+function openIdentityModal(){ identityBackdrop.classList.add('show'); }
+function closeIdentityModal(){ identityBackdrop.classList.remove('show'); }
+document.getElementById('identityA').addEventListener('click', ()=>{ setIdentity('A'); closeIdentityModal(); renderAll(); });
+document.getElementById('identityB').addEventListener('click', ()=>{ setIdentity('B'); closeIdentityModal(); renderAll(); });
+identityBackdrop.addEventListener('click', (e)=>{ if(e.target === identityBackdrop) closeIdentityModal(); });
+
+menuBtn.addEventListener('click', (e)=>{ e.stopPropagation(); menuPanel.classList.toggle('show'); });
+document.addEventListener('click', (e)=>{
+  if(menuPanel.classList.contains('show') && !menuPanel.contains(e.target) && e.target !== menuBtn){
+    menuPanel.classList.remove('show');
+  }
+});
+document.addEventListener('keydown', (e)=>{
+  if(e.key !== 'Escape') return;
+  identityBackdrop.classList.remove('show');
+  addBackdrop.classList.remove('show');
+  menuPanel.classList.remove('show');
+});
+
+let addTarget = null;
+let habitType = 'check';
+function openAddModal(target){
+  const who = getIdentity();
+  if(!who){ openIdentityModal(); return; }
+  addTarget = target;
+  habitType = 'check';
+  document.querySelectorAll('.type-option').forEach(b=>b.classList.toggle('active', b.dataset.type==='check'));
+  document.getElementById('counterFields').classList.remove('show');
+  document.getElementById('addHabitTitle').textContent = target === who ? 'plant something for you' : ('plant something for ' + nameFor(target));
+  document.getElementById('habitInput').value = '';
+  document.getElementById('habitTarget').value = '';
+  document.getElementById('habitUnit').value = '';
+  document.getElementById('habitFormError').classList.remove('show');
+  addBackdrop.classList.add('show');
+}
+document.querySelectorAll('.type-option').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    habitType = btn.dataset.type;
+    document.querySelectorAll('.type-option').forEach(b=>b.classList.toggle('active', b===btn));
+    document.getElementById('counterFields').classList.toggle('show', habitType === 'counter');
+  });
+});
+document.getElementById('menuAddMine').addEventListener('click', ()=>{
+  menuPanel.classList.remove('show');
+  const who = getIdentity();
+  if(!who){ openIdentityModal(); return; }
+  openAddModal(who);
+});
+document.getElementById('menuAddTheirs').addEventListener('click', ()=>{
+  menuPanel.classList.remove('show');
+  const who = getIdentity();
+  if(!who){ openIdentityModal(); return; }
+  openAddModal(otherOf(who));
+});
+document.getElementById('addClose').addEventListener('click', ()=>addBackdrop.classList.remove('show'));
+addBackdrop.addEventListener('click', (e)=>{ if(e.target === addBackdrop) addBackdrop.classList.remove('show'); });
+
+document.getElementById('menuExportGarden').addEventListener('click', ()=>{
+  menuPanel.classList.remove('show');
+  exportGardenImage();
+});
+
+function drawPlant(ctx, cx, cy, stage, color){
+  const dim = 'rgba(245,242,251,0.55)';
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  ctx.fillStyle = dim;
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 15, 4, 0, 0, Math.PI*2);
+  ctx.fill();
+
+  if(stage === 0){
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.6, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  const heights = [0, 10, 18, 26, 26];
+  const h = heights[stage];
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, -h);
+  ctx.stroke();
+
+  const leafCounts = [0, 1, 2, 3, 3];
+  const n = leafCounts[stage];
+  ctx.fillStyle = color;
+  for(let i=0; i<n; i++){
+    const t = (i+1)/(n+1);
+    const y = -h*t;
+    const side = i % 2 === 0 ? 1 : -1;
+    const lx = side * 6;
+    const rot = side * 35 * Math.PI/180;
+    ctx.save();
+    ctx.translate(lx, y);
+    ctx.rotate(rot);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 6, 2.6, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  if(stage === 3){
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(0, -h-3, 3, 4.5, 0, 0, Math.PI*2);
+    ctx.fill();
+  } else if(stage === 4){
+    ctx.fillStyle = color;
+    [0,72,144,216,288].forEach(a=>{
+      ctx.save();
+      ctx.translate(0, -h);
+      ctx.rotate(a * Math.PI/180);
+      ctx.beginPath();
+      ctx.ellipse(0, -8, 4, 7, 0, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    });
+    ctx.beginPath();
+    ctx.arc(0, -h, 3.2, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function exportGardenImage(){
+  const who = getIdentity();
+  if(!who){ openIdentityModal(); return; }
+  const other = otherOf(who);
+  const mine = habitsCache[who] || {};
+  const theirs = habitsCache[other] || {};
+  const mineIds = Object.keys(mine).sort((a,b)=>mine[a].time-mine[b].time);
+  const theirIds = Object.keys(theirs).sort((a,b)=>theirs[a].time-theirs[b].time);
+
+  if(mineIds.length === 0 && theirIds.length === 0){
+    showToast('Nothing planted yet to save');
+    return;
+  }
+
+  const cardW = 92, cardH = 118, cols = 3, sectionGap = 46, labelH = 30;
+  function sectionRows(count){ return Math.max(1, Math.ceil(count / cols)); }
+  function sectionHeight(count){ return labelH + sectionRows(count) * cardH + 16; }
+
+  const width = cardW * cols + 32;
+  const mineH = sectionHeight(mineIds.length);
+  const theirH = sectionHeight(theirIds.length);
+  const height = mineH + sectionGap + theirH + 32;
+
+  const scale = 2;
+  const ec = document.createElement('canvas');
+  ec.width = width*scale; ec.height = height*scale;
+  const ex = ec.getContext('2d');
+  ex.scale(scale, scale);
+
+  const bgGrad = ex.createLinearGradient(0,0,0,height);
+  bgGrad.addColorStop(0, '#100c26');
+  bgGrad.addColorStop(1, '#05040d');
+  ex.fillStyle = bgGrad;
+  ex.fillRect(0,0,width,height);
+
+  function blob(cx,cy,radius,rgb,opacity){
+    const g = ex.createRadialGradient(cx,cy,0,cx,cy,radius);
+    g.addColorStop(0, 'rgba('+rgb+','+opacity+')');
+    g.addColorStop(1, 'rgba('+rgb+',0)');
+    ex.fillStyle = g;
+    ex.beginPath(); ex.arc(cx,cy,radius,0,Math.PI*2); ex.fill();
+  }
+  blob(width*0.9, height*-0.05, Math.max(width,height)*0.6, '240,193,105', 0.14);
+  blob(width*0.05, height*1.05, Math.max(width,height)*0.6, '221,130,145', 0.14);
+
+  function drawSection(ids, habitsMap, owner, label, color, startY){
+    ex.fillStyle = 'rgba(245,242,251,0.85)';
+    ex.font = 'italic 600 15px Fraunces, serif';
+    ex.textAlign = 'left';
+    ex.fillText(label, 16, startY + 18);
+
+    if(ids.length === 0){
+      ex.fillStyle = 'rgba(245,242,251,0.4)';
+      ex.font = '13px Manrope, sans-serif';
+      ex.fillText('nothing planted yet', 16, startY + labelH + 20);
+      return;
+    }
+
+    ids.forEach((id,i)=>{
+      const habit = habitsMap[id];
+      const streak = computeStreak(checkinsCache[owner] && checkinsCache[owner][id], habit.target);
+      const stage = getStage(streak);
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const cx = 16 + col*cardW + cardW/2;
+      const cy = startY + labelH + row*cardH + cardH - 34;
+      drawPlant(ex, cx, cy, stage, color);
+      ex.fillStyle = 'rgba(245,242,251,0.8)';
+      ex.font = '11px Manrope, sans-serif';
+      ex.textAlign = 'center';
+      const name = habit.text.length > 13 ? habit.text.slice(0,12)+'\u2026' : habit.text;
+      ex.fillText(name, cx, startY + labelH + row*cardH + cardH - 6);
+      ex.textAlign = 'left';
+    });
+  }
+
+  drawSection(mineIds, mine, who, 'you', '#f0c169', 16);
+  drawSection(theirIds, theirs, other, nameFor(other), '#dd8291', 16 + mineH + sectionGap);
+
+  ec.toBlob(b=>{
+    const url = URL.createObjectURL(b);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'our-garden-' + new Date().toISOString().slice(0,10) + '.png';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  });
+}
+
+document.getElementById('habitForm').addEventListener('submit', (e)=>{
+  e.preventDefault();
+  const errorEl = document.getElementById('habitFormError');
+  const text = document.getElementById('habitInput').value.trim();
+  const who = getIdentity();
+  const goal = parseInt(document.getElementById('habitTarget').value, 10);
+  const unit = document.getElementById('habitUnit').value.trim();
+  try{
+    if(!text){
+      errorEl.textContent = 'Write something first.';
+      errorEl.classList.add('show');
+      return;
+    }
+    if(habitType === 'counter' && (!goal || goal < 1)){
+      errorEl.textContent = 'Give it a daily goal, like 8.';
+      errorEl.classList.add('show');
+      return;
+    }
+    if(!who || !addTarget){
+      errorEl.textContent = 'Something went wrong \u2014 reload and try again.';
+      errorEl.classList.add('show');
+      return;
+    }
+    errorEl.classList.remove('show');
+    const habitData = habitType === 'counter'
+      ? { text, addedBy: who, time: Date.now(), type: 'counter', target: goal, unit: unit || 'times' }
+      : { text, addedBy: who, time: Date.now(), type: 'check' };
+    set(push(ref(db, 'habits/' + addTarget)), habitData).then(()=>{
+      addBackdrop.classList.remove('show');
+      showToast('Planted \u2713');
+    }).catch(err=>{
+      errorEl.textContent = 'Error: ' + (err && err.message ? err.message : String(err));
+      errorEl.classList.add('show');
+    });
+  } catch(err){
+    errorEl.textContent = 'Error: ' + (err && err.message ? err.message : String(err));
+    errorEl.classList.add('show');
+  }
+});
+
+function toggleCheckin(owner, habitId){
+  const key = todayKey();
+  const isDone = !!(checkinsCache[owner] && checkinsCache[owner][habitId] && checkinsCache[owner][habitId][key]);
+  set(ref(db, 'checkins/' + owner + '/' + habitId + '/' + key), isDone ? null : true);
+}
+function bumpCounter(owner, habitId, delta){
+  const key = todayKey();
+  const current = Number(checkinsCache[owner] && checkinsCache[owner][habitId] && checkinsCache[owner][habitId][key]) || 0;
+  const next = Math.max(0, current + delta);
+  set(ref(db, 'checkins/' + owner + '/' + habitId + '/' + key), next === 0 ? null : next);
+}
+function toggleCheer(owner, habitId){
+  const key = todayKey();
+  const existing = cheersCache[owner] && cheersCache[owner][habitId] && cheersCache[owner][habitId][key];
+  const who = getIdentity();
+  if(existing){
+    set(ref(db, 'cheers/' + owner + '/' + habitId + '/' + key), null);
+  } else {
+    set(ref(db, 'cheers/' + owner + '/' + habitId + '/' + key), { from: who, time: Date.now() });
+  }
+}
+function deleteHabit(owner, habitId){
+  remove(ref(db, 'habits/' + owner + '/' + habitId));
+  remove(ref(db, 'checkins/' + owner + '/' + habitId));
+  remove(ref(db, 'cheers/' + owner + '/' + habitId));
+}
+function isHabitDoneToday(owner, habitId, habit){
+  const key = todayKey();
+  const val = checkinsCache[owner] && checkinsCache[owner][habitId] && checkinsCache[owner][habitId][key];
+  if(habit.type === 'counter') return (Number(val)||0) >= habit.target;
+  return !!val;
+}
+
+function plantCardHtml(id, habit, owner, isMine){
+  const key = todayKey();
+  const streak = computeStreak(checkinsCache[owner] && checkinsCache[owner][id], habit.target);
+  const stage = getStage(streak);
+  const stageKey = owner + ':' + id;
+  const stageUpClass = (hasLoadedStages && knownStages[stageKey] !== undefined && stage > knownStages[stageKey]) ? ' stage-up' : '';
+  knownStages[stageKey] = stage;
+
+  const cheer = cheersCache[owner] && cheersCache[owner][id] && cheersCache[owner][id][key];
+  const cheerBadge = cheer ? `<div class="cheer-badge">\u2661 ${nameFor(cheer.from)} cheered you on</div>` : '';
+  const streakText = streak > 0 ? `${streak} day${streak===1?'':'s'} running` : 'just planted';
+
+  let progressText = '';
+  if(habit.type === 'counter'){
+    const count = Number(checkinsCache[owner] && checkinsCache[owner][id] && checkinsCache[owner][id][key]) || 0;
+    progressText = `<div class="plant-progress">${count} / ${habit.target} ${escapeHtml(habit.unit||'')}</div>`;
+  }
+
+  const svg = `<svg class="plant-svg${stageUpClass}" viewBox="-20 -42 40 48">${plantSvgInner(stage)}</svg>`;
+
+  if(isMine){
+    const hint = habit.type === 'counter' ? 'tap to +1' : 'tap to check in';
+    return `<div class="plant-card tappable" data-action="water" data-id="${id}" data-type="${habit.type}">
+      ${svg}
+      <div class="plant-name">${escapeHtml(habit.text)}</div>
+      ${progressText}
+      <div class="plant-streak">${streakText}</div>
+      <div class="plant-hint">${hint}</div>
+      ${cheerBadge}
+      ${habit.type === 'counter' ? `<button type="button" class="plant-minus" data-action="minus" data-id="${id}" aria-label="Minus one">\u2212</button>` : ''}
+      <button type="button" class="plant-delete" data-action="delete" data-id="${id}" aria-label="Delete">&times;</button>
+    </div>`;
+  }
+
+  const done = isHabitDoneToday(owner, id, habit);
+  const cheered = !!cheer;
+  const cheerBtn = done ? `<button type="button" class="plant-cheer ${cheered?'cheered':''}" data-action="cheer" data-id="${id}" aria-label="Cheer">&#9825;</button>` : '';
+  const deleteBtn = habit.addedBy === getIdentity()
+    ? `<button type="button" class="plant-delete" data-action="delete-theirs" data-id="${id}" aria-label="Delete">&times;</button>`
+    : '';
+  return `<div class="plant-card" data-id="${id}">
+    ${svg}
+    <div class="plant-name">${escapeHtml(habit.text)}</div>
+    ${progressText}
+    <div class="plant-streak">${streakText}</div>
+    ${cheerBtn}
+    ${deleteBtn}
+  </div>`;
+}
+
+function renderAll(){
+  const who = getIdentity();
+  const mineGrid = document.getElementById('mineGrid');
+  const theirsGrid = document.getElementById('theirsGrid');
+  if(!who){
+    mineGrid.innerHTML = `<p class="garden-empty">pick who you are first.</p>`;
+    theirsGrid.innerHTML = '';
+    return;
+  }
+  const other = otherOf(who);
+  document.getElementById('mineLabel').textContent = 'you';
+  document.getElementById('theirsLabel').textContent = nameFor(other);
+
+  const mine = habitsCache[who] || {};
+  const mineIds = Object.keys(mine).sort((a,b)=>mine[a].time-mine[b].time);
+  mineGrid.innerHTML = mineIds.length
+    ? mineIds.map(id => plantCardHtml(id, mine[id], who, true)).join('')
+    : `<p class="garden-empty">nothing planted yet \u2014 use the menu to plant one.</p>`;
+
+  const theirs = habitsCache[other] || {};
+  const theirIds = Object.keys(theirs).sort((a,b)=>theirs[a].time-theirs[b].time);
+  theirsGrid.innerHTML = theirIds.length
+    ? theirIds.map(id => plantCardHtml(id, theirs[id], other, false)).join('')
+    : `<p class="garden-empty">nothing in ${nameFor(other)}'s garden yet.</p>`;
+
+  hasLoadedStages = true;
+
+  mineGrid.querySelectorAll('[data-action="water"]').forEach(card=>{
+    card.addEventListener('click', (e)=>{
+      if(e.target.closest('[data-action="minus"]') || e.target.closest('[data-action="delete"]')) return;
+      const id = card.dataset.id;
+      if(card.dataset.type === 'counter') bumpCounter(who, id, 1);
+      else toggleCheckin(who, id);
+    });
+  });
+  mineGrid.querySelectorAll('[data-action="minus"]').forEach(btn=>{
+    btn.addEventListener('click', (e)=>{ e.stopPropagation(); bumpCounter(who, btn.dataset.id, -1); });
+  });
+  mineGrid.querySelectorAll('[data-action="delete"]').forEach(btn=>{
+    btn.addEventListener('click', (e)=>{ e.stopPropagation(); deleteHabit(who, btn.dataset.id); });
+  });
+  theirsGrid.querySelectorAll('[data-action="cheer"]').forEach(btn=>{
+    btn.addEventListener('click', ()=> toggleCheer(other, btn.dataset.id));
+  });
+  theirsGrid.querySelectorAll('[data-action="delete-theirs"]').forEach(btn=>{
+    btn.addEventListener('click', ()=> deleteHabit(other, btn.dataset.id));
+  });
+}
+
+onValue(ref(db, 'habits'), (snapshot)=>{
+  const val = snapshot.val() || {};
+  habitsCache = { A: val.A || {}, B: val.B || {} };
+  renderAll();
+});
+onValue(ref(db, 'checkins'), (snapshot)=>{
+  checkinsCache = snapshot.val() || { A:{}, B:{} };
+  renderAll();
+});
+onValue(ref(db, 'cheers'), (snapshot)=>{
+  cheersCache = snapshot.val() || { A:{}, B:{} };
+  renderAll();
+});
+
+if(!getIdentity()) openIdentityModal();
+</script>
+
+</body>
+</html>
