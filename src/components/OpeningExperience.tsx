@@ -298,7 +298,7 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
 
           <div className="mt-5 inline-flex items-center gap-2 font-mono-meta text-[10px] uppercase tracking-[0.22em] text-[#f0c169]/65">
             <span aria-hidden="true">&#10022;</span>
-            <span>for {config.couple.nameB}</span>
+            <span>to my beautiful wife</span>
             <span aria-hidden="true">&#10022;</span>
           </div>
         </div>
