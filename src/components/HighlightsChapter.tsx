@@ -1,7 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useCapsuleConfig } from '../context/CapsuleConfigContext';
-import type { HighlightPhoto } from '../types';
+import type { HighlightPhoto, Identity, PhotoReaction, PhotoStampId } from '../types';
 import { soundEngine } from '../utils/soundEngine';
+
+const PHOTO_STAMPS: Array<{ id: PhotoStampId; icon: string; label: string }> = [
+  { id: 'favorite', icon: '♡', label: 'Favorite' },
+  { id: 'core', icon: '✦', label: 'Core memory' },
+  { id: 'miss', icon: '☾', label: 'Miss this' },
+];
 
 const CARD_REST_ROTATIONS = [-1.1, 0.9, -0.7, 1.0, -0.8, 0.6];
 
@@ -130,12 +136,32 @@ const FilmstripThumb: React.FC<FilmstripThumbProps> = ({ resolvedSrc, index }) =
   );
 };
 
-export const HighlightsChapter: React.FC = () => {
-  const { config, resolveMediaUrl } = useCapsuleConfig();
+interface HighlightsChapterProps {
+  identity: Identity | null;
+  photoReactions: Record<string, PhotoReaction>;
+  onToggleStamp: (photoId: string, stamp: PhotoStampId) => void;
+  onAddNote: (photoId: string, text: string, who: Identity) => void;
+  onDeleteNote: (photoId: string, noteId: string) => void;
+  onRequireIdentity: () => void;
+  onBurst: (x: number, y: number, color: string, count?: number) => void;
+}
+
+export const HighlightsChapter: React.FC<HighlightsChapterProps> = ({
+  identity,
+  photoReactions,
+  onToggleStamp,
+  onAddNote,
+  onDeleteNote,
+  onRequireIdentity,
+  onBurst,
+}) => {
+  const { config, resolveMediaUrl, nameFor } = useCapsuleConfig();
   const photos = config.highlights;
   const total = photos.length;
 
   const [activeIndex, setActiveIndex] = useState(0);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteDraft, setNoteDraft] = useState('');
 
   useEffect(() => {
     if (total > 0 && activeIndex >= total) {
@@ -150,6 +176,48 @@ export const HighlightsChapter: React.FC = () => {
   const [exitDir, setExitDir] = useState<-1 | 0 | 1>(0);
   const [developing, setDeveloping] = useState(false);
   const [glareSpot, setGlareSpot] = useState<{ x: number; y: number }>({ x: 24, y: 18 });
+
+  const activePhoto = photos[activeIndex];
+  const activeReaction: PhotoReaction = (activePhoto && photoReactions[activePhoto.id]) || {
+    stamps: {},
+    notes: [],
+  };
+
+  useEffect(() => {
+    setNoteOpen(false);
+    setNoteDraft('');
+  }, [activeIndex]);
+
+  const handleStampClick = (e: React.MouseEvent<HTMLButtonElement>, stamp: PhotoStampId) => {
+    if (!activePhoto) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const wasOn = Boolean(activeReaction.stamps[stamp]);
+    onToggleStamp(activePhoto.id, stamp);
+    soundEngine.playChime();
+    if (!wasOn) {
+      onBurst(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+        identity === 'A' ? '#f0c169' : '#dd8291',
+        14
+      );
+    }
+  };
+
+  const handleNoteSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activePhoto) return;
+    if (!identity) {
+      onRequireIdentity();
+      return;
+    }
+    const trimmed = noteDraft.trim();
+    if (!trimmed) return;
+    onAddNote(activePhoto.id, trimmed, identity);
+    soundEngine.playChime();
+    setNoteDraft('');
+    setNoteOpen(false);
+  };
 
   const pointerStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
@@ -444,6 +512,24 @@ export const HighlightsChapter: React.FC = () => {
                     >
                       {photo.caption}
                     </p>
+                    {photoReactions[photo.id]?.notes?.length ? (
+                      <div className="mt-4 space-y-1.5 border-t border-[#f5f2fb]/10 pt-3 text-left">
+                        {photoReactions[photo.id].notes.slice(-2).map((n) => (
+                          <p
+                            key={n.id}
+                            className="font-serif-display italic text-xs leading-snug text-[#f5f2fb]/75"
+                          >
+                            <span
+                              className="mr-1.5 font-mono-meta text-[9px] not-italic uppercase tracking-[0.14em]"
+                              style={{ color: n.who === 'B' ? '#dd8291' : '#f0c169' }}
+                            >
+                              {nameFor(n.who)}:
+                            </span>
+                            &ldquo;{n.text}&rdquo;
+                          </p>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="border-t border-[#f5f2fb]/10 pt-3 flex items-center justify-between font-mono-meta text-[10px] uppercase tracking-[0.14em] text-[#f5f2fb]/42">
@@ -457,9 +543,115 @@ export const HighlightsChapter: React.FC = () => {
         })}
       </div>
 
+      {/* Live Darkroom Stamps & Margin Note Strip (synced live via Firebase) */}
+      {activePhoto && (
+        <div
+          data-testid="photo-reactions-bar"
+          className="mt-5 w-full max-w-md flex flex-col items-center gap-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            {PHOTO_STAMPS.map((s) => {
+              const active = Boolean(activeReaction.stamps[s.id]);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  data-testid={`photo-stamp-${s.id}`}
+                  aria-pressed={active}
+                  onClick={(e) => handleStampClick(e, s.id)}
+                  className={`min-h-[36px] rounded-full border px-3 py-1 font-mono-meta text-[10px] tracking-[0.1em] transition-all cursor-pointer ${
+                    active
+                      ? 'border-[#dd8291]/60 bg-[#dd8291]/18 text-[#f5f2fb]'
+                      : 'border-[#f5f2fb]/14 bg-[#0b081a]/65 text-[#f5f2fb]/62 hover:border-[#f0c169]/40 hover:text-[#f5f2fb]'
+                  }`}
+                >
+                  <span
+                    className={`mr-1.5 ${active ? 'text-[#dd8291]' : 'text-[#f0c169]/70'}`}
+                    aria-hidden="true"
+                  >
+                    {s.icon}
+                  </span>
+                  {s.label}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              data-testid="toggle-photo-note-btn"
+              onClick={() => {
+                if (!identity) {
+                  onRequireIdentity();
+                  return;
+                }
+                setNoteOpen((o) => !o);
+              }}
+              className={`min-h-[36px] rounded-full border px-3 py-1 font-mono-meta text-[10px] tracking-[0.1em] transition-all cursor-pointer ${
+                noteOpen
+                  ? 'border-[#f0c169]/55 bg-[#f0c169]/15 text-[#f0c169]'
+                  : 'border-[#f5f2fb]/14 bg-[#0b081a]/65 text-[#f5f2fb]/62 hover:border-[#f0c169]/40 hover:text-[#f5f2fb]'
+              }`}
+            >
+              + margin note
+            </button>
+          </div>
+
+          {activeReaction.notes.length > 0 && (
+            <div data-testid="photo-margin-notes" className="w-full space-y-1.5">
+              {activeReaction.notes.map((n) => (
+                <div
+                  key={n.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#f5f2fb]/10 bg-[#0b081a]/70 px-3.5 py-2 text-left"
+                >
+                  <p className="min-w-0 flex-1 font-serif-display italic text-xs sm:text-sm text-[#f5f2fb]/88">
+                    <span
+                      className="mr-2 font-mono-meta text-[9px] not-italic uppercase tracking-[0.14em]"
+                      style={{ color: n.who === 'B' ? '#dd8291' : '#f0c169' }}
+                    >
+                      {nameFor(n.who)}
+                    </span>
+                    &ldquo;{n.text}&rdquo;
+                  </p>
+                  <button
+                    type="button"
+                    aria-label="Delete margin note"
+                    onClick={() => onDeleteNote(activePhoto.id, n.id)}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#f5f2fb]/35 hover:text-[#dd8291] cursor-pointer"
+                  >
+                    &times;
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {noteOpen && (
+            <form onSubmit={handleNoteSubmit} className="flex w-full gap-2">
+              <input
+                type="text"
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                maxLength={120}
+                autoFocus
+                aria-label="Add a margin note to this photo"
+                placeholder={`pencil a note on this print as ${identity ? nameFor(identity) : 'you'}...`}
+                className="min-w-0 flex-1 min-h-[40px] rounded-xl border border-[#f5f2fb]/16 bg-[#070512]/80 px-3.5 py-1.5 text-xs sm:text-sm text-[#f5f2fb] placeholder:text-[#f5f2fb]/36 focus:border-[#f0c169]/55 focus:outline-none"
+              />
+              <button
+                type="submit"
+                data-testid="submit-photo-note-btn"
+                className="min-h-[40px] shrink-0 rounded-xl bg-[#f0c169] px-4 font-mono-meta text-[10px] font-semibold uppercase tracking-[0.14em] text-[#05040d] hover:brightness-105 cursor-pointer"
+              >
+                Save
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
       {/* Subtle First-Interaction Hint */}
       <p
-        className={`mt-4 font-mono-meta text-[11px] uppercase tracking-[0.16em] text-[#f5f2fb]/45 transition-opacity duration-500 ${
+        className={`mt-3 font-mono-meta text-[11px] uppercase tracking-[0.16em] text-[#f5f2fb]/45 transition-opacity duration-500 ${
           hasInteracted ? 'opacity-0' : 'opacity-100'
         }`}
       >
@@ -516,6 +708,11 @@ export const HighlightsChapter: React.FC = () => {
         >
           {photos.map((p, idx) => {
             const isCur = idx === activeIndex;
+            const reaction = photoReactions[p.id];
+            const hasStampOrNote = Boolean(
+              reaction &&
+                (Object.values(reaction.stamps).some(Boolean) || reaction.notes.length > 0)
+            );
             return (
               <button
                 key={p.id}
@@ -531,6 +728,14 @@ export const HighlightsChapter: React.FC = () => {
                 }`}
               >
                 <FilmstripThumb resolvedSrc={resolveMediaUrl(p.imagePath)} index={idx} />
+                {hasStampOrNote && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-0.5 left-1 text-[8px] leading-none text-[#dd8291]"
+                  >
+                    &#9825;
+                  </span>
+                )}
                 <span
                   className={`pointer-events-none absolute right-0.5 bottom-0.5 rounded-[2px] bg-[#05040d]/80 px-1 font-mono-meta text-[8px] leading-tight ${
                     isCur ? 'text-[#f0c169]' : 'text-[#f5f2fb]/60'

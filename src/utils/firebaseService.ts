@@ -3,6 +3,7 @@ import {
   getDatabase,
   ref,
   onValue,
+  onDisconnect,
   push,
   set,
   remove,
@@ -12,13 +13,21 @@ import {
 import { CONFIG } from '../config';
 import type {
   BucketItem,
+  ChapterId,
   CheerEntry,
   FirstStar2027,
   HabitItem,
   Identity,
   MilestoneItem,
+  OpeningStage,
   OurSkyData,
+  PhotoNote,
+  PhotoReaction,
+  PhotoStampId,
+  PresenceMember,
+  PresenceState,
   ReasonEntry,
+  SkySignal,
   StarEntry,
   WishEntry,
 } from '../types';
@@ -27,6 +36,7 @@ import { seededRandom } from './skyMath';
 const LOCAL_BUCKET_KEY = 'oursky_capsule2027_bucketlist';
 const LOCAL_FIRST_STAR_KEY = 'oursky_capsule2027_firstStar2027';
 const LOCAL_WISHES_KEY = 'oursky_capsule2027_wishes';
+const LOCAL_PHOTO_REACTIONS_KEY = 'oursky_capsule2027_photoReactions';
 
 let appInstance: FirebaseApp | null = null;
 let dbInstance: Database | null = null;
@@ -49,7 +59,14 @@ function getDb(): Database | null {
 /** Deterministic realistic 2026 fallback archive used only if Firebase is unreachable or empty */
 export function buildFallback2026Data(): Omit<
   OurSkyData,
-  'bucketList' | 'firstStar2027' | 'wishes' | 'source' | 'loaded'
+  | 'bucketList'
+  | 'firstStar2027'
+  | 'wishes'
+  | 'photoReactions'
+  | 'presence'
+  | 'lastSkySignal'
+  | 'source'
+  | 'loaded'
 > {
   const entries: StarEntry[] = [];
   const startMs = new Date(2026, 0, 2, 21, 15).getTime();
@@ -240,12 +257,42 @@ function writeLocalWishes(items: WishEntry[]): void {
   }
 }
 
+function readLocalPhotoReactions(): Record<string, PhotoReaction> {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_PHOTO_REACTIONS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, PhotoReaction>;
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+function writeLocalPhotoReactions(map: Record<string, PhotoReaction>): void {
+  try {
+    window.localStorage.setItem(LOCAL_PHOTO_REACTIONS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
 export interface OurSkyActions {
   toggleBucketItem: (item: BucketItem) => Promise<void>;
   addBucketItem: (text: string, addedBy: Identity) => Promise<void>;
   deleteBucketItem: (id: string) => Promise<void>;
   addWish: (text: string, who: Identity) => Promise<void>;
   deleteWish: (id: string) => Promise<void>;
+  togglePhotoStamp: (photoId: string, stamp: PhotoStampId) => Promise<void>;
+  addPhotoNote: (photoId: string, text: string, who: Identity) => Promise<void>;
+  deletePhotoNote: (photoId: string, noteId: string) => Promise<void>;
+  updatePresence: (
+    who: Identity,
+    payload: { stage: OpeningStage; chapter: ChapterId; holdingPortal?: boolean }
+  ) => Promise<void>;
+  clearPresence: (who: Identity) => Promise<void>;
+  sendSkySignal: (from: Identity, xPct?: number, yPct?: number) => Promise<SkySignal>;
   lightFirstStar2027: (
     who: Identity,
     note: string,
@@ -270,6 +317,9 @@ export function subscribeOurSky(
     bucketList: readLocalBucketList(),
     firstStar2027: readLocalFirstStar(),
     wishes: readLocalWishes(),
+    photoReactions: readLocalPhotoReactions(),
+    presence: { A: null, B: null },
+    lastSkySignal: null,
     source: 'fallback',
     loaded: false,
   };
@@ -278,7 +328,9 @@ export function subscribeOurSky(
   let liveEntriesHasData = false;
   let liveBucketConnected = false;
   let liveWishesConnected = false;
+  let livePhotoReactionsConnected = false;
   let seededRemoteBucket = false;
+  const disconnectRegistered = new Set<Identity>();
   const unsubs: Array<() => void> = [];
 
   const emit = () => {
@@ -288,6 +340,9 @@ export function subscribeOurSky(
       reasons: [...state.reasons],
       bucketList: [...state.bucketList],
       wishes: [...state.wishes],
+      photoReactions: { ...state.photoReactions },
+      presence: { A: state.presence.A, B: state.presence.B },
+      lastSkySignal: state.lastSkySignal ? { ...state.lastSkySignal } : null,
     });
   };
 
@@ -530,6 +585,101 @@ export function subscribeOurSky(
           }
         )
       );
+
+      // 10. New 2027 Capsule Namespace: capsule2027/photoReactions (live darkroom stamps & margin notes)
+      unsubs.push(
+        onValue(
+          ref(db, 'capsule2027/photoReactions'),
+          (snap) => {
+            livePhotoReactionsConnected = true;
+            const val = snap.val() as Record<
+              string,
+              {
+                stamps?: Partial<Record<PhotoStampId, boolean>>;
+                notes?: Record<string, Omit<PhotoNote, 'id'>>;
+              }
+            > | null;
+            if (val && typeof val === 'object') {
+              const normalized: Record<string, PhotoReaction> = {};
+              Object.entries(val).forEach(([photoId, raw]) => {
+                const notesList: PhotoNote[] = raw?.notes
+                  ? Object.entries(raw.notes)
+                      .map(([nid, n]) => ({
+                        id: nid,
+                        who: (n.who === 'B' ? 'B' : 'A') as Identity,
+                        text: n.text || '',
+                        createdAt: Number(n.createdAt) || 0,
+                      }))
+                      .filter((n) => n.text.trim().length > 0)
+                      .sort((a, b) => a.createdAt - b.createdAt)
+                  : [];
+                normalized[photoId] = {
+                  stamps: raw?.stamps || {},
+                  notes: notesList,
+                };
+              });
+              state.photoReactions = normalized;
+              writeLocalPhotoReactions(normalized);
+              emit();
+            } else if (!isDemoWriteGuard) {
+              state.photoReactions = {};
+              writeLocalPhotoReactions({});
+              emit();
+            }
+          },
+          () => {
+            livePhotoReactionsConnected = false;
+          }
+        )
+      );
+
+      // 11. New 2027 Capsule Namespace: capsule2027/presence (live co-viewing & duo portal hold)
+      unsubs.push(
+        onValue(
+          ref(db, 'capsule2027/presence'),
+          (snap) => {
+            const val = snap.val() as Partial<Record<Identity, PresenceMember>> | null;
+            const parseMember = (raw?: PresenceMember | null): PresenceMember | null => {
+              if (!raw || typeof raw !== 'object') return null;
+              return {
+                online: Boolean(raw.online),
+                stage: raw.stage || 'open',
+                chapter: raw.chapter || 'hub',
+                holdingPortal: Boolean(raw.holdingPortal),
+                updatedAt: Number(raw.updatedAt) || 0,
+              };
+            };
+            const nextPresence: PresenceState = {
+              A: parseMember(val?.A),
+              B: parseMember(val?.B),
+            };
+            state.presence = nextPresence;
+            emit();
+          },
+          () => {}
+        )
+      );
+
+      // 12. New 2027 Capsule Namespace: capsule2027/skySignals/latest (live shooting stars across both phones)
+      unsubs.push(
+        onValue(
+          ref(db, 'capsule2027/skySignals/latest'),
+          (snap) => {
+            const val = snap.val() as SkySignal | null;
+            if (val && val.id && val.time) {
+              state.lastSkySignal = {
+                id: String(val.id),
+                from: val.from === 'B' ? 'B' : 'A',
+                xPct: Number(val.xPct) || 0.25,
+                yPct: Number(val.yPct) || 0.2,
+                time: Number(val.time),
+              };
+              emit();
+            }
+          },
+          () => {}
+        )
+      );
     } catch {
       state.loaded = true;
       state.source = 'fallback';
@@ -654,6 +804,154 @@ export function subscribeOurSky(
           // Local state already updated
         }
       }
+    },
+
+    async togglePhotoStamp(photoId: string, stamp: PhotoStampId) {
+      const current = state.photoReactions[photoId] || { stamps: {}, notes: [] };
+      const nextVal = !current.stamps[stamp];
+      const nextReaction: PhotoReaction = {
+        ...current,
+        stamps: { ...current.stamps, [stamp]: nextVal },
+      };
+      state.photoReactions = { ...state.photoReactions, [photoId]: nextReaction };
+      writeLocalPhotoReactions(state.photoReactions);
+      emit();
+
+      if (db && livePhotoReactionsConnected && !isDemoWriteGuard) {
+        try {
+          await set(
+            ref(db, `capsule2027/photoReactions/${photoId}/stamps/${stamp}`),
+            nextVal ? true : null
+          );
+        } catch {
+          // Local fallback already preserved
+        }
+      }
+    },
+
+    async addPhotoNote(photoId: string, text: string, who: Identity) {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      const createdAt = Date.now();
+
+      if (db && livePhotoReactionsConnected && !isDemoWriteGuard) {
+        try {
+          const newRef = push(ref(db, `capsule2027/photoReactions/${photoId}/notes`));
+          await set(newRef, { who, text: trimmed, createdAt });
+          return;
+        } catch {
+          // fall through to local save
+        }
+      }
+
+      const current = state.photoReactions[photoId] || { stamps: {}, notes: [] };
+      const localNote: PhotoNote = {
+        id: `local-pnote-${createdAt}`,
+        who,
+        text: trimmed,
+        createdAt,
+      };
+      state.photoReactions = {
+        ...state.photoReactions,
+        [photoId]: { ...current, notes: [...current.notes, localNote] },
+      };
+      writeLocalPhotoReactions(state.photoReactions);
+      emit();
+    },
+
+    async deletePhotoNote(photoId: string, noteId: string) {
+      const current = state.photoReactions[photoId];
+      if (current) {
+        state.photoReactions = {
+          ...state.photoReactions,
+          [photoId]: {
+            ...current,
+            notes: current.notes.filter((n) => n.id !== noteId),
+          },
+        };
+        writeLocalPhotoReactions(state.photoReactions);
+        emit();
+      }
+
+      if (db && livePhotoReactionsConnected && !isDemoWriteGuard) {
+        try {
+          await remove(ref(db, `capsule2027/photoReactions/${photoId}/notes/${noteId}`));
+        } catch {
+          // Local state already updated
+        }
+      }
+    },
+
+    async updatePresence(
+      who: Identity,
+      payload: { stage: OpeningStage; chapter: ChapterId; holdingPortal?: boolean }
+    ) {
+      const member: PresenceMember = {
+        online: true,
+        stage: payload.stage,
+        chapter: payload.chapter,
+        holdingPortal: Boolean(payload.holdingPortal),
+        updatedAt: Date.now(),
+      };
+      state.presence = { ...state.presence, [who]: member };
+      emit();
+
+      if (db && !isDemoWriteGuard) {
+        try {
+          const memberRef = ref(db, `capsule2027/presence/${who}`);
+          if (!disconnectRegistered.has(who)) {
+            disconnectRegistered.add(who);
+            onDisconnect(memberRef)
+              .update({ online: false, holdingPortal: false })
+              .catch(() => {});
+          }
+          await set(memberRef, member);
+        } catch {
+          // Keep graceful local state
+        }
+      }
+    },
+
+    async clearPresence(who: Identity) {
+      if (state.presence[who]) {
+        state.presence = {
+          ...state.presence,
+          [who]: { ...state.presence[who]!, online: false, holdingPortal: false },
+        };
+        emit();
+      }
+      if (db && !isDemoWriteGuard) {
+        try {
+          await update(ref(db, `capsule2027/presence/${who}`), {
+            online: false,
+            holdingPortal: false,
+            updatedAt: Date.now(),
+          });
+        } catch {
+          // ignore
+        }
+      }
+    },
+
+    async sendSkySignal(from: Identity, xPct?: number, yPct?: number) {
+      const signal: SkySignal = {
+        id: `${from}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        from,
+        xPct: xPct ?? 0.14 + Math.random() * 0.35,
+        yPct: yPct ?? 0.1 + Math.random() * 0.24,
+        time: Date.now(),
+      };
+      state.lastSkySignal = signal;
+      emit();
+
+      if (db && !isDemoWriteGuard) {
+        try {
+          await set(ref(db, 'capsule2027/skySignals/latest'), signal);
+        } catch {
+          // local visual still fires
+        }
+      }
+      return signal;
     },
 
     async lightFirstStar2027(who: Identity, note: string, alsoPushToMainSkyOverride?: boolean) {

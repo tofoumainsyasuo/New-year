@@ -1,16 +1,23 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useCapsuleConfig } from '../context/CapsuleConfigContext';
 import type { FirstStar2027, Identity, WishEntry } from '../types';
 import { OrigamiCraneSvg } from './OurSkyMotifs';
 import { soundEngine } from '../utils/soundEngine';
+import {
+  downloadKeepsakePostcard,
+  summarizeKeepsake,
+  type KeepsakeInput,
+} from '../utils/keepsakeCard';
 
 interface SongLetterChapterProps {
   identity: Identity | null;
   firstStar2027: FirstStar2027 | null;
   wishes: WishEntry[];
+  keepsakeInput: KeepsakeInput;
   onLightFirstStar: (who: Identity, note: string) => Promise<void>;
   onAddWish: (text: string, who: Identity) => void;
   onDeleteWish: (id: string) => void;
+  onKeepsakeSaved?: () => void;
   onRequireIdentity: () => void;
   onLaunchSpark: (fromX: number, fromY: number, color: string) => void;
   onCelebrationWave?: (fromX: number, fromY: number, primaryColor: string) => void;
@@ -30,9 +37,11 @@ export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
   identity,
   firstStar2027,
   wishes,
+  keepsakeInput,
   onLightFirstStar,
   onAddWish,
   onDeleteWish,
+  onKeepsakeSaved,
   onRequireIdentity,
   onLaunchSpark,
   onCelebrationWave,
@@ -40,6 +49,7 @@ export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
 }) => {
   const { config, resolveMediaUrl, nameFor } = useCapsuleConfig();
   const resolvedAudioSrc = resolveMediaUrl(config.music.mp3Path);
+  const keepsakeSummary = useMemo(() => summarizeKeepsake(keepsakeInput), [keepsakeInput]);
 
   // ---- Vinyl Turntable State ----
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -922,6 +932,89 @@ export const SongLetterChapter: React.FC<SongLetterChapterProps> = ({
             </button>
           </div>
         </form>
+      </section>
+
+      {/* SECTION 5: TONIGHT'S KEEPSAKE POSTCARD (ONE-TAP PHONE-READY PNG) */}
+      <section
+        aria-labelledby="keepsake-heading"
+        data-testid="keepsake-postcard-section"
+        className="glass-card-luminous rounded-2xl p-6 sm:p-8 text-center"
+      >
+        <div className="font-mono-meta text-[10px] uppercase tracking-[0.26em] text-[#f0c169]/85">
+          midnight keepsake · jan 1, 2027
+        </div>
+        <h2
+          id="keepsake-heading"
+          className="mt-2 font-serif-display italic text-2xl sm:text-3xl font-medium text-[#f5f2fb]"
+        >
+          Save Tonight&rsquo;s Postcard
+        </h2>
+        <p className="mx-auto mt-2 max-w-md text-xs sm:text-sm leading-relaxed text-[#f5f2fb]/58">
+          Export a high-resolution keepsake card of tonight&rsquo;s sky, your stamped memory, first 2027 star, and wishes to keep on your phone.
+        </p>
+
+        {/* Crisp miniature broadsheet preview */}
+        <div className="mx-auto mt-6 max-w-sm rounded-xl border border-[#f0c169]/24 bg-gradient-to-b from-[#100c24]/92 via-[#090717]/95 to-[#05040d]/95 p-5 text-center shadow-[0_18px_46px_rgba(5,4,13,0.72)]">
+          <div className="font-mono-meta text-[9px] uppercase tracking-[0.22em] text-[#f0c169]/80">
+            our sky · jan 1, 2027
+          </div>
+          <div className="mt-1.5 font-serif-display italic text-xl text-[#f5f2fb]">
+            {keepsakeInput.nameA} &amp; {keepsakeInput.nameB}
+          </div>
+
+          <div className="mt-3.5 border-y border-[#f5f2fb]/10 py-2.5 flex items-center justify-center gap-3 font-mono-meta text-[10px] text-[#f5f2fb]/65 tabular-nums">
+            <span>{keepsakeInput.totalStars} stars</span>
+            <span aria-hidden="true" className="text-[#f5f2fb]/28">
+              &middot;
+            </span>
+            <span className="text-[#f0c169]">{keepsakeInput.countA}</span>
+            <span aria-hidden="true" className="text-[#f5f2fb]/28">
+              /
+            </span>
+            <span className="text-[#dd8291]">{keepsakeInput.countB}</span>
+            <span aria-hidden="true" className="text-[#f5f2fb]/28">
+              &middot;
+            </span>
+            <span>{keepsakeInput.totalReasons} reasons</span>
+          </div>
+
+          <div className="mt-3.5 space-y-2 text-xs">
+            <div className="text-[#f5f2fb]/55">
+              <span className="font-mono-meta text-[9px] uppercase tracking-[0.14em] text-[#dd8291]/85">
+                kept frame:{' '}
+              </span>
+              <span className="font-serif-display italic text-sm text-[#f5f2fb]/88">
+                {keepsakeSummary.favoriteFrameLabel}
+              </span>
+            </div>
+            {keepsakeSummary.firstStarText && (
+              <div className="font-serif-display italic text-sm text-[#f0c169]/92">
+                &ldquo;{keepsakeSummary.firstStarText}&rdquo;
+              </div>
+            )}
+            {keepsakeSummary.featuredWishes.length > 0 && (
+              <div className="font-serif-display italic text-xs text-[#f5f2fb]/75">
+                &#10022; {keepsakeSummary.featuredWishes[0].author}: &ldquo;
+                {keepsakeSummary.featuredWishes[0].text}&rdquo;
+              </div>
+            )}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          data-testid="save-keepsake-btn"
+          onClick={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            onBurst(rect.left + rect.width / 2, rect.top + rect.height / 2, '#f0c169', 22);
+            soundEngine.playChime();
+            const ok = downloadKeepsakePostcard(keepsakeInput);
+            if (ok) onKeepsakeSaved?.();
+          }}
+          className="mt-6 min-h-[46px] rounded-full border border-[#f0c169]/50 bg-[#f0c169]/14 px-7 py-2.5 font-mono-meta text-[11px] uppercase tracking-[0.16em] text-[#f0c169] hover:border-[#f0c169] hover:bg-[#f0c169]/22 transition-colors cursor-pointer"
+        >
+          &#10022; Save Keepsake PNG
+        </button>
       </section>
     </main>
   );

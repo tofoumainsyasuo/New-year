@@ -68,6 +68,41 @@ export interface WishEntry {
   createdAt: number;
 }
 
+export type PhotoStampId = 'favorite' | 'core' | 'miss';
+
+export interface PhotoNote {
+  id: string;
+  who: Identity;
+  text: string;
+  createdAt: number;
+}
+
+export interface PhotoReaction {
+  stamps: Partial<Record<PhotoStampId, boolean>>;
+  notes: PhotoNote[];
+}
+
+export interface PresenceMember {
+  online: boolean;
+  stage: OpeningStage;
+  chapter: ChapterId;
+  holdingPortal?: boolean;
+  updatedAt: number;
+}
+
+export interface PresenceState {
+  A: PresenceMember | null;
+  B: PresenceMember | null;
+}
+
+export interface SkySignal {
+  id: string;
+  from: Identity;
+  xPct: number;
+  yPct: number;
+  time: number;
+}
+
 export interface OurSkyData {
   entries: StarEntry[];
   reasons: ReasonEntry[];
@@ -87,6 +122,9 @@ export interface OurSkyData {
   bucketList: BucketItem[];
   firstStar2027: FirstStar2027 | null;
   wishes: WishEntry[];
+  photoReactions: Record<string, PhotoReaction>;
+  presence: PresenceState;
+  lastSkySignal: SkySignal | null;
   source: 'live' | 'fallback';
   loaded: boolean;
 }

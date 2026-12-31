@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useCapsuleConfig } from '../context/CapsuleConfigContext';
-import type { ChapterId, Identity } from '../types';
+import type { ChapterId, Identity, PresenceMember } from '../types';
 
 interface TopChromeProps {
   activeChapter: ChapterId;
@@ -9,6 +9,9 @@ interface TopChromeProps {
   dataSource: 'live' | 'fallback';
   isReplaying: boolean;
   isLockedCountdown?: boolean;
+  partnerPresence?: PresenceMember | null;
+  partnerIdentity?: Identity | null;
+  onSendShootingStar: () => void;
   onNavigate: (chapter: ChapterId) => void;
   onReplaySky: () => void;
   onExportSky: () => void;
@@ -23,6 +26,14 @@ const CHAPTER_PILLS: Array<{ id: ChapterId; digit: string; title: string }> = [
   { id: 'letter', digit: '7', title: 'song & letter' },
 ];
 
+const CHAPTER_STATUS_LABELS: Record<ChapterId, string> = {
+  hub: 'in 2027 hub',
+  wrapped: 'in 2026 wrapped',
+  highlights: 'viewing highlights',
+  bucketlist: 'in 2027 wishes',
+  letter: 'reading the letter',
+};
+
 export const TopChrome: React.FC<TopChromeProps> = ({
   activeChapter,
   identity,
@@ -30,6 +41,9 @@ export const TopChrome: React.FC<TopChromeProps> = ({
   dataSource,
   isReplaying,
   isLockedCountdown = false,
+  partnerPresence = null,
+  partnerIdentity = null,
+  onSendShootingStar,
   onNavigate,
   onReplaySky,
   onExportSky,
@@ -40,6 +54,22 @@ export const TopChrome: React.FC<TopChromeProps> = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const btnRef = useRef<HTMLButtonElement | null>(null);
+
+  const partnerOnline = Boolean(
+    partnerPresence?.online &&
+      partnerIdentity &&
+      Date.now() - partnerPresence.updatedAt < 60000
+  );
+  const partnerName = partnerIdentity ? nameFor(partnerIdentity) : '';
+  const partnerActivity = partnerPresence
+    ? partnerPresence.stage === 'countdown'
+      ? 'waiting for midnight'
+      : partnerPresence.stage === 'portal'
+      ? partnerPresence.holdingPortal
+        ? 'holding the portal'
+        : 'at the 2027 portal'
+      : CHAPTER_STATUS_LABELS[partnerPresence.chapter] || 'looking at our sky'
+    : '';
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -116,6 +146,29 @@ export const TopChrome: React.FC<TopChromeProps> = ({
         )}
       </nav>
 
+      {/* Live Twin-Star Co-Viewing Pill (appears only when the other person is viewing right now) */}
+      {partnerOnline && (
+        <button
+          type="button"
+          data-testid="live-presence-btn"
+          onClick={onSendShootingStar}
+          title={`Tap to send a live shooting star across ${partnerName}'s sky`}
+          className="fixed top-4 right-16 z-30 flex min-h-[40px] max-w-[calc(100vw-11rem)] items-center gap-2 rounded-full glass-pill px-3.5 py-1.5 text-left transition-all hover:border-[#f0c169]/45 hover:bg-[#100c26]/85 active:scale-[0.98] cursor-pointer"
+        >
+          <span className="inline-flex items-center -space-x-1 shrink-0" aria-hidden="true">
+            <span className="text-[11px] text-[#f0c169]">&#10022;</span>
+            <span className="text-[11px] text-[#dd8291]">&#10022;</span>
+          </span>
+          <span className="truncate font-mono-meta text-[10px] tracking-[0.06em] text-[#f5f2fb]/82">
+            <span className={partnerIdentity === 'B' ? 'text-[#dd8291]' : 'text-[#f0c169]'}>
+              {partnerName}
+            </span>
+            <span className="hidden sm:inline text-[#f5f2fb]/55"> · {partnerActivity}</span>
+            <span className="sm:hidden text-[#f5f2fb]/55"> · send star</span>
+          </span>
+        </button>
+      )}
+
       {/* Top-Right Circular ⋯ Menu Button */}
       <button
         ref={btnRef}
@@ -176,6 +229,22 @@ export const TopChrome: React.FC<TopChromeProps> = ({
             </button>
           </>
         )}
+
+        <button
+          type="button"
+          role="menuitem"
+          data-testid="menu-send-shooting-star"
+          onClick={() => {
+            setMenuOpen(false);
+            onSendShootingStar();
+          }}
+          className="flex w-full min-h-[40px] items-center justify-between rounded-xl px-3 py-2 text-left text-sm text-[#f5f2fb]/90 hover:bg-[#f5f2fb]/[0.07] transition-colors cursor-pointer"
+        >
+          <span>Send a shooting star</span>
+          <span className="text-xs text-[#dd8291]" aria-hidden="true">
+            &#10022;
+          </span>
+        </button>
 
         <button
           type="button"

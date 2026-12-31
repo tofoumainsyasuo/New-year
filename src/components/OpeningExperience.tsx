@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useCapsuleConfig } from '../context/CapsuleConfigContext';
-import type { OpeningStage } from '../types';
+import type { OpeningStage, PresenceMember } from '../types';
 import { computeCountdown, getMoonPhaseInfo } from '../utils/skyMath';
 import { soundEngine } from '../utils/soundEngine';
 
 interface OpeningExperienceProps {
   stage: OpeningStage;
+  partnerPresence?: PresenceMember | null;
+  partnerName?: string;
+  onHoldingChange?: (holding: boolean) => void;
+  onSendShootingStar?: () => void;
   onAdvanceStage: (next: OpeningStage) => void;
   onIgniteBurst: (cx: number, cy: number) => void;
   onCelebrationWave?: (cx: number, cy: number) => void;
@@ -17,6 +21,10 @@ interface OpeningExperienceProps {
 
 export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
   stage,
+  partnerPresence = null,
+  partnerName = '',
+  onHoldingChange,
+  onSendShootingStar,
   onAdvanceStage,
   onIgniteBurst,
   onCelebrationWave,
@@ -116,7 +124,11 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
       lastTime = now;
 
       if (holdingRef.current || autoChargingRef.current) {
-        const rate = autoChargingRef.current ? 1.55 : 1.05;
+        const duoBoost =
+          partnerPresence?.online && partnerPresence.holdingPortal && !autoChargingRef.current
+            ? 1.28
+            : 1;
+        const rate = (autoChargingRef.current ? 1.55 : 1.05) * duoBoost;
         chargeRef.current = Math.min(1, chargeRef.current + dt * rate);
         setCharge(chargeRef.current);
         const btnRect = buttonRef.current?.getBoundingClientRect();
@@ -179,6 +191,7 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
     if (ignited) return;
     holdingRef.current = true;
     setIsHolding(true);
+    onHoldingChange?.(true);
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(10);
     }
@@ -188,6 +201,7 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
     if (!holdingRef.current) return;
     holdingRef.current = false;
     setIsHolding(false);
+    onHoldingChange?.(false);
     // Support effortless single tap as well as press-and-hold
     if (chargeRef.current > 0.01 && chargeRef.current < 0.35 && !ignited) {
       autoChargingRef.current = true;
@@ -301,6 +315,21 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
             <span>to my beautiful wife</span>
             <span aria-hidden="true">&#10022;</span>
           </div>
+
+          {partnerPresence?.online && partnerName && (
+            <div className="mt-5">
+              <button
+                type="button"
+                onClick={onSendShootingStar}
+                className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-[#dd8291]/32 bg-[#dd8291]/[0.08] px-4 py-1.5 font-mono-meta text-[10px] tracking-[0.12em] text-[#f5f2fb]/82 hover:border-[#f0c169]/55 hover:text-[#f0c169] transition-colors cursor-pointer"
+              >
+                <span className="text-[#dd8291]" aria-hidden="true">
+                  &#10022;
+                </span>
+                <span>{partnerName} is waiting with you · send a shooting star</span>
+              </button>
+            </div>
+          )}
         </div>
       </section>
     );
@@ -308,6 +337,10 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
 
   if (stage === 'portal') {
     const isCharging = isHolding || charge > 0.04;
+    const partnerHereAtPortal = Boolean(
+      partnerPresence?.online && Date.now() - partnerPresence.updatedAt < 60000
+    );
+    const partnerHolding = Boolean(partnerHereAtPortal && partnerPresence?.holdingPortal);
 
     return (
       <section
@@ -354,10 +387,28 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
                 cy="106"
                 r="92"
                 fill="none"
-                stroke={isCharging ? 'rgba(240,193,105,0.34)' : 'rgba(245,242,251,0.11)'}
-                strokeWidth="0.85"
-                style={{ transition: 'stroke 0.25s ease' }}
+                stroke={
+                  partnerHolding
+                    ? 'rgba(221,130,145,0.68)'
+                    : isCharging
+                    ? 'rgba(240,193,105,0.34)'
+                    : 'rgba(245,242,251,0.11)'
+                }
+                strokeWidth={partnerHolding ? '1.5' : '0.85'}
+                style={{ transition: 'stroke 0.25s ease, stroke-width 0.25s ease' }}
               />
+              {/* Binary second-star orbit when partner is live on the portal */}
+              {partnerHereAtPortal && (
+                <circle
+                  cx="106"
+                  cy="106"
+                  r="100"
+                  fill="none"
+                  stroke={partnerHolding ? 'rgba(221,130,145,0.58)' : 'rgba(221,130,145,0.26)'}
+                  strokeWidth={partnerHolding ? '1.2' : '0.75'}
+                  strokeDasharray="3 5"
+                />
+              )}
               {/* Fine cardinal meridian ticks */}
               <line x1="106" y1="6" x2="106" y2="18" stroke="#f0c169" strokeWidth="1.1" opacity={isCharging ? 0.95 : 0.55} />
               <line x1="106" y1="194" x2="106" y2="206" stroke="#dd8291" strokeWidth="1.1" opacity={isCharging ? 0.95 : 0.55} />
@@ -458,8 +509,14 @@ export const OpeningExperience: React.FC<OpeningExperienceProps> = ({
           <p className="mt-10 font-mono-meta text-[11px] uppercase tracking-[0.2em] text-[#f5f2fb]/48">
             {ignited
               ? 'opening 2027'
+              : partnerHolding && isHolding
+              ? `holding together with ${partnerName}`
+              : partnerHolding
+              ? `${partnerName} is holding · hold to open together`
               : isHolding
               ? 'hold to unlock'
+              : partnerHereAtPortal && partnerName
+              ? `${partnerName} is here · press & hold together`
               : 'press & hold · or tap'}
           </p>
         </div>

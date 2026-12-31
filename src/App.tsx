@@ -1,6 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCapsuleConfig } from './context/CapsuleConfigContext';
-import type { BucketItem, CapsuleConfig, ChapterId, Identity, OpeningStage, OurSkyData } from './types';
+import type {
+  BucketItem,
+  CapsuleConfig,
+  ChapterId,
+  Identity,
+  OpeningStage,
+  OurSkyData,
+  PhotoStampId,
+} from './types';
 import { compute2026Analytics, computeCountdown } from './utils/skyMath';
 import { subscribeOurSky, type OurSkyActions } from './utils/firebaseService';
 import { soundEngine } from './utils/soundEngine';
@@ -85,6 +93,9 @@ export default function App() {
     }
   }, []);
 
+  const [holdingPortal, setHoldingPortal] = useState(false);
+  const lastHandledSignalIdRef = useRef<string | null>(null);
+
   const [skyData, setSkyData] = useState<OurSkyData>({
     entries: [],
     reasons: [],
@@ -95,6 +106,9 @@ export default function App() {
     bucketList: [],
     firstStar2027: null,
     wishes: [],
+    photoReactions: {},
+    presence: { A: null, B: null },
+    lastSkySignal: null,
     source: 'fallback',
     loaded: false,
   });
@@ -117,6 +131,47 @@ export default function App() {
       clearTransitTimers();
     };
   }, [clearTransitTimers]);
+
+  // Live co-viewing presence heartbeat so Inno & Yuki see when they're looking at the sky together
+  useEffect(() => {
+    if (!identity) return;
+    const pushPresence = () => {
+      actionsRef.current?.updatePresence(identity, {
+        stage: openingStage,
+        chapter: activeChapter,
+        holdingPortal,
+      });
+    };
+    pushPresence();
+    const timer = window.setInterval(pushPresence, 22000);
+    const onPageHide = () => {
+      actionsRef.current?.clearPresence(identity);
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [identity, openingStage, activeChapter, holdingPortal]);
+
+  // Live incoming shooting star from the other person's screen
+  useEffect(() => {
+    const sig = skyData.lastSkySignal;
+    if (!sig) return;
+    if (lastHandledSignalIdRef.current === sig.id) return;
+    lastHandledSignalIdRef.current = sig.id;
+
+    // Ignore stale signals from earlier sessions (>12s old)
+    if (Date.now() - sig.time > 12000) return;
+
+    // If sent by the other person, launch a luminous shooting star across our sky live
+    if (identity && sig.from !== identity) {
+      const color = sig.from === 'B' ? '#dd8291' : '#f0c169';
+      skyRef.current?.triggerLiveShootingStar(color, sig.xPct, sig.yPct);
+      soundEngine.playChime();
+      showToast(`✦ ${nameFor(sig.from)} sent a shooting star across your sky`, 3000);
+    }
+  }, [skyData.lastSkySignal, identity, nameFor, showToast]);
 
   const handleNavigate = useCallback(
     (chapter: ChapterId) => {
@@ -307,6 +362,31 @@ export default function App() {
     actionsRef.current?.deleteWish(id);
   };
 
+  const handleTogglePhotoStamp = (photoId: string, stamp: PhotoStampId) => {
+    actionsRef.current?.togglePhotoStamp(photoId, stamp);
+  };
+
+  const handleAddPhotoNote = (photoId: string, text: string, who: Identity) => {
+    actionsRef.current?.addPhotoNote(photoId, text, who);
+    showToast('Margin note saved to print ✦');
+  };
+
+  const handleDeletePhotoNote = (photoId: string, noteId: string) => {
+    actionsRef.current?.deletePhotoNote(photoId, noteId);
+  };
+
+  const handleSendShootingStar = useCallback(() => {
+    const sender: Identity = identity || 'A';
+    const color = sender === 'B' ? '#dd8291' : '#f0c169';
+    const xPct = 0.14 + Math.random() * 0.34;
+    const yPct = 0.1 + Math.random() * 0.22;
+    skyRef.current?.triggerLiveShootingStar(color, xPct, yPct);
+    soundEngine.playChime();
+    actionsRef.current?.sendSkySignal(sender, xPct, yPct);
+    const other: Identity = sender === 'A' ? 'B' : 'A';
+    showToast(`Shooting star sent across ${nameFor(other)}'s sky ✦`, 2600);
+  }, [identity, nameFor, showToast]);
+
   const handleLightFirstStar = async (who: Identity, note: string) => {
     if (!actionsRef.current) return;
     await actionsRef.current.lightFirstStar2027(who, note, config.firebase.alsoPushToMainSky);
@@ -317,6 +397,43 @@ export default function App() {
     }, 3200);
     showToast('First star of 2027 lit ✦', 3400);
   };
+
+  const partnerIdentity: Identity | null = identity === 'A' ? 'B' : identity === 'B' ? 'A' : null;
+  const partnerPresence = partnerIdentity ? skyData.presence[partnerIdentity] : null;
+  const partnerName = partnerIdentity ? nameFor(partnerIdentity) : '';
+
+  const keepsakeInput = useMemo(
+    () => ({
+      nameA: config.couple.nameA,
+      nameB: config.couple.nameB,
+      footerSignature: config.couple.footerSignature,
+      totalStars: analytics.totalStars,
+      countA: analytics.countA,
+      countB: analytics.countB,
+      totalReasons: analytics.totalReasons,
+      firstStar2027: skyData.firstStar2027,
+      wishes: skyData.wishes,
+      bucketList: skyData.bucketList,
+      highlights: config.highlights,
+      photoReactions: skyData.photoReactions,
+      coreMemoryTitle: config.wrapped.coreMemory.title,
+    }),
+    [
+      config.couple.nameA,
+      config.couple.nameB,
+      config.couple.footerSignature,
+      config.highlights,
+      config.wrapped.coreMemory.title,
+      analytics.totalStars,
+      analytics.countA,
+      analytics.countB,
+      analytics.totalReasons,
+      skyData.firstStar2027,
+      skyData.wishes,
+      skyData.bucketList,
+      skyData.photoReactions,
+    ]
+  );
 
   const bucketDone = skyData.bucketList.filter((b) => b.done).length;
   const bucketTotal = skyData.bucketList.length;
@@ -358,7 +475,7 @@ export default function App() {
       <div className="grain-overlay" aria-hidden="true" />
       <div className="vignette-overlay" aria-hidden="true" />
 
-      {/* Top Chrome (Nav Pills + Circular ⋯ Dual-Border Menu) */}
+      {/* Top Chrome (Nav Pills + Live Twin-Star Presence + Circular ⋯ Dual-Border Menu) */}
       <TopChrome
         activeChapter={
           openingStage === 'open' ? (transitState ? transitState.to : activeChapter) : 'hub'
@@ -368,6 +485,9 @@ export default function App() {
         dataSource={skyData.source}
         isReplaying={isReplaying}
         isLockedCountdown={openingStage === 'countdown'}
+        partnerPresence={partnerPresence}
+        partnerIdentity={partnerIdentity}
+        onSendShootingStar={handleSendShootingStar}
         onNavigate={handleNavigate}
         onReplaySky={handleReplaySky}
         onExportSky={handleExportSky}
@@ -397,6 +517,10 @@ export default function App() {
         {openingStage !== 'open' ? (
           <OpeningExperience
             stage={openingStage}
+            partnerPresence={partnerPresence}
+            partnerName={partnerName}
+            onHoldingChange={setHoldingPortal}
+            onSendShootingStar={handleSendShootingStar}
             onAdvanceStage={setOpeningStage}
             onIgniteBurst={handleIgniteBurst}
             onCelebrationWave={(cx, cy) =>
@@ -432,7 +556,15 @@ export default function App() {
             onBurst={(x, y, color) => skyRef.current?.triggerBurst(x, y, color, 22)}
           />
         ) : activeChapter === 'highlights' ? (
-          <HighlightsChapter />
+          <HighlightsChapter
+            identity={identity}
+            photoReactions={skyData.photoReactions}
+            onToggleStamp={handleTogglePhotoStamp}
+            onAddNote={handleAddPhotoNote}
+            onDeleteNote={handleDeletePhotoNote}
+            onRequireIdentity={() => setIdentityModalOpen(true)}
+            onBurst={(x, y, color, count) => skyRef.current?.triggerBurst(x, y, color, count)}
+          />
         ) : activeChapter === 'bucketlist' ? (
           <BucketListChapter
             items={skyData.bucketList}
@@ -448,9 +580,11 @@ export default function App() {
             identity={identity}
             firstStar2027={skyData.firstStar2027}
             wishes={skyData.wishes}
+            keepsakeInput={keepsakeInput}
             onLightFirstStar={handleLightFirstStar}
             onAddWish={handleAddWish}
             onDeleteWish={handleDeleteWish}
+            onKeepsakeSaved={() => showToast('Saved Jan 1, 2027 Keepsake PNG ✦', 2800)}
             onRequireIdentity={() => setIdentityModalOpen(true)}
             onLaunchSpark={(fx, fy, color) => skyRef.current?.triggerParabolicSpark(fx, fy, color)}
             onCelebrationWave={(fx, fy, color) =>

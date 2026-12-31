@@ -26,6 +26,7 @@ export interface SkyCanvasHandle {
     onArrive?: (destX: number, destY: number) => void
   ) => void;
   triggerCelebrationWave: (fromX: number, fromY: number, color?: string) => void;
+  triggerLiveShootingStar: (color: string, startXPct?: number, startYPct?: number) => void;
   startReplay: () => void;
   exportSnapshot: () => void;
   enableOrientationParallax: () => void;
@@ -294,6 +295,8 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
       y2: 0,
       start: 0,
       duration: 900,
+      color: '#f0c169',
+      live: false,
     });
     const orientationRequestedRef = useRef(false);
     const orientationBaselineRef = useRef<{ beta: number; gamma: number } | null>(null);
@@ -659,10 +662,44 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
       };
     };
 
+    const triggerLiveShootingStar = (color: string, startXPct = 0.16, startYPct = 0.14) => {
+      const { w, h } = dimsRef.current;
+      const W = w || window.innerWidth;
+      const H = h || window.innerHeight;
+      const x1 = W * Math.max(0.08, Math.min(0.55, startXPct));
+      const y1 = H * Math.max(0.08, Math.min(0.36, startYPct));
+      const x2 = Math.min(W * 0.92, x1 + W * 0.36);
+      const y2 = Math.min(H * 0.62, y1 + H * 0.2);
+      shootingRef.current = {
+        active: true,
+        x1,
+        y1,
+        x2,
+        y2,
+        start: performance.now(),
+        duration: 1080,
+        color,
+        live: true,
+      };
+      addBurst(x1, y1, color, 10);
+      window.setTimeout(() => {
+        addBurst(x2, y2, color, 18);
+        ripplesRef.current.push({
+          x: x2,
+          y: y2,
+          color,
+          start: performance.now(),
+          duration: 1100,
+          maxRadius: 96,
+        });
+      }, 920);
+    };
+
     useImperativeHandle(ref, () => ({
       triggerBurst: addBurst,
       triggerParabolicSpark: addParabolicSpark,
       triggerCelebrationWave,
+      triggerLiveShootingStar,
       startReplay,
       exportSnapshot,
       enableOrientationParallax,
@@ -825,6 +862,8 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
               y2: y1 + h * (0.1 + Math.random() * 0.14),
               start: performance.now(),
               duration: 720 + Math.random() * 300,
+              color: '#f0c169',
+              live: false,
             };
           }
           scheduleShoot();
@@ -1885,15 +1924,30 @@ export const SkyCanvas = React.forwardRef<SkyCanvasHandle, SkyCanvasProps>(
           } else {
             const headX = sh.x1 + (sh.x2 - sh.x1) * p;
             const headY = sh.y1 + (sh.y2 - sh.y1) * p;
-            const tailP = Math.max(0, p - 0.16);
+            const tailLen = sh.live ? 0.28 : 0.16;
+            const tailP = Math.max(0, p - tailLen);
             const tailX = sh.x1 + (sh.x2 - sh.x1) * tailP;
             const tailY = sh.y1 + (sh.y2 - sh.y1) * tailP;
+            const rgbTail = sh.color === '#dd8291' ? '221,130,145' : '240,193,105';
             const grad = ctx.createLinearGradient(tailX, tailY, headX, headY);
             grad.addColorStop(0, 'rgba(245,242,251,0)');
-            grad.addColorStop(0.7, 'rgba(240,193,105,0.38)');
-            grad.addColorStop(1, 'rgba(245,242,251,0.9)');
+            grad.addColorStop(0.55, `rgba(${rgbTail},${sh.live ? '0.68' : '0.38'})`);
+            grad.addColorStop(1, 'rgba(255,252,244,0.96)');
             ctx.strokeStyle = grad;
-            ctx.lineWidth = 1.3;
+            ctx.lineWidth = sh.live ? 2.4 : 1.5;
+            if (sh.live) {
+              ctx.save();
+              const headBloom = ctx.createRadialGradient(headX, headY, 0, headX, headY, 16);
+              headBloom.addColorStop(0, 'rgba(255,252,244,0.95)');
+              headBloom.addColorStop(0.35, `rgba(${rgbTail},0.55)`);
+              headBloom.addColorStop(1, `rgba(${rgbTail},0)`);
+              ctx.fillStyle = headBloom;
+              ctx.beginPath();
+              ctx.arc(headX, headY, 16, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+            ctx.lineWidth = sh.live ? 2.4 : 1.3;
             ctx.beginPath();
             ctx.moveTo(tailX, tailY);
             ctx.lineTo(headX, headY);
